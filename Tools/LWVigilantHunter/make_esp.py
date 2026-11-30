@@ -80,36 +80,44 @@ def sub(subs, t):
 
 
 def pick_template(src, wanted=None):
+    """Any NPC_ the leveled list can pick (its own template or not) whose record says female.
+    A candidate that itself has a template is fine: Skyrim resolves template chains (the original did too)."""
     cands = []
     for p in sorted(src.glob('rec_*.bin')):
         t, flags, fid, _, body = read_rec(p)
-        if t != b'NPC_':
+        if t != b'NPC_' or fid == 0x020034E6 or fid == 0x000B3298:
             continue
         s = subrecords(body)
         acbs = sub(s, b'ACBS'); rnam = sub(s, b'RNAM'); vtck = sub(s, b'VTCK')
         edid = (sub(s, b'EDID') or b'').rstrip(b'\0').decode('cp1252')
         tplt = sub(s, b'TPLT')
-        if not acbs or tplt:          # only real faces, not further templates
+        if not acbs:
             continue
-        female = bool(struct.unpack_from('<I', acbs)[0] & ACBS_FEMALE)
+        a_flags = struct.unpack_from('<I', acbs)[0]
+        female = bool(a_flags & ACBS_FEMALE)
         race = struct.unpack('<I', rnam)[0] if rnam else None
         voice = struct.unpack('<I', vtck)[0] if vtck else None
         level = struct.unpack_from('<H', acbs, 8)[0]
-        cands.append((fid, edid, female, race, voice, level))
+        tpl = struct.unpack('<I', tplt)[0] if tplt else None
+        tflags = struct.unpack_from('<H', acbs, 18)[0] if len(acbs) >= 20 else None
+        cands.append(dict(fid=fid, edid=edid, female=female, race=race, voice=voice, level=level, tplt=tpl,
+                          tflags=tflags, has_face=bool(sub(s, b'PNAM') or sub(s, b'HCLF') or sub(s, b'QNAM')), size=len(body)))
     print('template candidates:')
     for c in cands:
-        print(f'  {c[0]:08X} {c[1]:<48} female={c[2]} race={c[3] and hex(c[3])} voice={c[4] and hex(c[4])} level={c[5]}')
+        print('  %08X %-52s female=%s race=%s voice=%s level=%s tplt=%s tflags=%s face=%s'
+              % (c['fid'], c['edid'], c['female'], c['race'] and hex(c['race']), c['voice'] and hex(c['voice']),
+                 c['level'], c['tplt'] and hex(c['tplt']), c['tflags'] is not None and hex(c['tflags']), c['has_face']))
     if wanted is not None:
-        hit = [c for c in cands if c[0] == wanted]
+        hit = [c for c in cands if c['fid'] == wanted]
         if not hit:
             raise SystemExit(f'--template {wanted:08X} is not one of the candidates')
         return hit[0]
-    good = [c for c in cands if c[2] and c[3] == NORD and c[4] in (FEMALE_EVEN, None)]
-    good = good or [c for c in cands if c[2] and c[3] == NORD] or [c for c in cands if c[2]]
+    good = [c for c in cands if c['female'] and c['race'] == NORD and c['has_face']]
+    good = good or [c for c in cands if c['female'] and c['race'] == NORD] or [c for c in cands if c['female']]
     if not good:
-        raise SystemExit('no female Vigilant template found')
-    # she fought with a mace and shield: prefer a melee one, then the highest level
-    good.sort(key=lambda c: ('melee' not in c[1].lower(), -c[5]))
+        raise SystemExit('no female Vigilant template found among the candidates listed above')
+    # she fought with a mace and shield: prefer melee, then no further template (a concrete face), then the highest level
+    good.sort(key=lambda c: ('melee' not in c['edid'].lower(), c['tplt'] is not None, -c['level']))
     return good[0]
 
 
@@ -191,8 +199,9 @@ def pick_spot(children):
 def main(src, out_path, wanted=None):
     src = Path(src)
     info = json.loads((src / 'info.json').read_text())
-    tfid, tedid, *_ = pick_template(src, wanted)
-    print(f'face template: {tfid:08X} {tedid}')
+    pick = pick_template(src, wanted)
+    tfid, tedid = pick['fid'], pick['edid']
+    print(f'face template: {tfid:08X} {tedid} (own template {pick["tplt"] and hex(pick["tplt"])})')
     pfid, pname = pick_package(info)
     print(f'package: {pfid:08X} {pname}')
     npc = build_npc(src, tfid, pfid)
