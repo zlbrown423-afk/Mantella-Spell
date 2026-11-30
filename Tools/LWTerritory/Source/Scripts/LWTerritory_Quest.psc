@@ -119,8 +119,8 @@ Function Setup()
 	EndIf
 EndFunction
 
-Function Fill(Int i, String key, String nm, Int locId, Float weight)
-	Keys[i] = key
+Function Fill(Int i, String siteKey, String nm, Int locId, Float weight)
+	Keys[i] = siteKey
 	Names[i] = nm
 	LocIds[i] = locId
 	Weights[i] = weight
@@ -266,9 +266,9 @@ EndFunction
 ; ============================================================================
 Function InsideThalmor(Int i, Float now)
 	Actor player = Game.GetPlayer()
-	ObjectReference anchor = FindAnchor(i)
+	ObjectReference siteMark = FindAnchor(i)
 	SuppressBandits(i)
-	If !anchor
+	If !siteMark
 		Return
 	EndIf
 	Int s = i * 6
@@ -293,7 +293,7 @@ Function InsideThalmor(Int i, Float now)
 	k = 0
 	While k < 6 && Pending[i] > 0
 		If !Slot[s + k]
-			Actor fresh = SpawnThalmor(i, k, anchor)
+			Actor fresh = SpawnThalmor(i, k, siteMark)
 			If fresh
 				Slot[s + k] = fresh
 				Pending[i] = Pending[i] - 1
@@ -306,7 +306,7 @@ Function InsideThalmor(Int i, Float now)
 		EndIf
 		k += 1
 	EndWhile
-	PlaceBanner(i, anchor)
+	PlaceBanner(i, siteMark)
 	If Strength[i] <= 0 && Pending[i] <= 0
 		Cleared(i, now)
 		Return
@@ -334,7 +334,7 @@ Function InsideThalmor(Int i, Float now)
 			GoHostile(i)
 		EndIf
 	Else
-		PatrolOne(i, anchor)
+		PatrolOne(i, siteMark)
 	EndIf
 EndFunction
 
@@ -357,7 +357,7 @@ Function GoHostile(Int i)
 	EndWhile
 EndFunction
 
-Actor Function SpawnThalmor(Int i, Int k, ObjectReference anchor)
+Actor Function SpawnThalmor(Int i, Int k, ObjectReference siteMark)
 	Int baseId = 0x0002B35E        ; LvlThalmorMelee1H
 	If k == 0
 		baseId = 0x0007DCAA        ; LvlThalmorBoss: the officer
@@ -368,7 +368,7 @@ Actor Function SpawnThalmor(Int i, Int k, ObjectReference anchor)
 	If !base
 		Return None
 	EndIf
-	ObjectReference r = anchor.PlaceAtMe(base, 1, False, False)
+	ObjectReference r = siteMark.PlaceAtMe(base, 1, False, False)
 	Actor a = r as Actor
 	If !a
 		Return None
@@ -378,7 +378,7 @@ Actor Function SpawnThalmor(Int i, Int k, ObjectReference anchor)
 	If k == 0
 		rad = 80.0
 	EndIf
-	a.MoveTo(anchor, Math.Sin(ang) * rad, Math.Cos(ang) * rad, 0.0)
+	a.MoveTo(siteMark, Math.Sin(ang) * rad, Math.Cos(ang) * rad, 0.0)
 	a.SetActorValue("Aggression", 0.0)   ; wary, not hostile, until the warning runs out
 	Return a
 EndFunction
@@ -423,20 +423,20 @@ Function SuppressBandits(Int i)
 	EndWhile
 EndFunction
 
-Function PlaceBanner(Int i, ObjectReference anchor)
+Function PlaceBanner(Int i, ObjectReference siteMark)
 	Int p = i * 3
-	If Props[p] || !anchor
+	If Props[p] || !siteMark
 		Return
 	EndIf
 	Form rod = Game.GetFormFromFile(0x000FEDEE, "Skyrim.esm")
 	Form banner = Game.GetFormFromFile(0x000FED43, "Skyrim.esm")
 	If rod
-		Props[p + 1] = anchor.PlaceAtMe(rod, 1, False, False)
-		Props[p + 1].MoveTo(anchor, 120.0, 0.0, 0.0)
+		Props[p + 1] = siteMark.PlaceAtMe(rod, 1, False, False)
+		Props[p + 1].MoveTo(siteMark, 120.0, 0.0, 0.0)
 	EndIf
 	If banner
-		Props[p] = anchor.PlaceAtMe(banner, 1, False, False)
-		Props[p].MoveTo(anchor, 120.0, 0.0, 0.0)
+		Props[p] = siteMark.PlaceAtMe(banner, 1, False, False)
+		Props[p].MoveTo(siteMark, 120.0, 0.0, 0.0)
 	EndIf
 EndFunction
 
@@ -454,7 +454,7 @@ Function RemoveProps(Int i)
 EndFunction
 
 ; One idle soldier walks to a spot near the camp; latent, so it runs on its own event stack.
-Function PatrolOne(Int i, ObjectReference anchor)
+Function PatrolOne(Int i, ObjectReference siteMark)
 	Int s = i * 6
 	Int k = Utility.RandomInt(0, 5)
 	Actor a = Slot[s + k]
@@ -462,7 +462,7 @@ Function PatrolOne(Int i, ObjectReference anchor)
 		Int h = ModEvent.Create("LWTerritory_Patrol")
 		If h
 			ModEvent.PushForm(h, a)
-			ModEvent.PushForm(h, anchor)
+			ModEvent.PushForm(h, siteMark)
 			ModEvent.PushFloat(h, Utility.RandomFloat(-450.0, 450.0))
 			ModEvent.Send(h)
 		EndIf
