@@ -411,6 +411,7 @@ function LivingWorldRegisterPerception()
     RegisterForModEvent("LivingWorld_HoldCheck", "OnLivingWorldHoldCheck")     ; on its own stack, off HIGGS's
     RegisterForModEvent("LivingWorld_WalkAway", "OnLivingWorldWalkAway")       ; end a conversation the player left
     RegisterForModEvent("MantellaLivingWorld_StayOne", "OnLwStayOne")           ; walk a talker back (bards, schedules)
+    RegisterForModEvent("LivingWorld_Territory", "OnLivingWorldTerritory")     ; LWTerritory plugin: camp owners and garrisons
     LivingWorldWatchWalkAway() ; a conversation running across a save load is watched again
     if (SKSE.GetPluginVersion("HIGGS") > 0)
         HiggsVR.RegisterForGrabEvent(self)
@@ -843,6 +844,25 @@ function LwReleaseFromBardAudience(Actor a)
         i += 1
     endWhile
 endFunction
+
+; LIVINGWORLD PATCH: territory. The LWTerritory plugin owns the map and every soldier; this only carries what it
+; did to the server. strArg is the record body ("site=...|via=occupied|owner=thalmor|prev=unoccupied|..."), numArg 1
+; adds the people near the player as witnesses (the server still decides who saw it), and sender is an optional
+; soldier for garrison records (as "npc=" below).
+Event OnLivingWorldTerritory(string eventName, string strArg, float numArg, Form sender)
+    if (strArg == "")
+        return
+    endIf
+    string rec = LivingWorldHeader("territory") + "|" + strArg
+    Actor soldier = sender as Actor
+    if (soldier)
+        rec += "|npc=" + LivingWorldActorField(soldier)
+    endIf
+    if (numArg > 0.5)
+        rec += LivingWorldWitnesses(PlayerRef, None)
+    endIf
+    LivingWorldQueue(rec)
+EndEvent
 
 Event OnLwStayOne(Form npcForm)
     Actor a = npcForm as Actor
