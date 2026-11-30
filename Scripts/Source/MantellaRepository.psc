@@ -818,6 +818,13 @@ bool function LwStayCandidate(Actor a, Faction onAction)
     if (a.IsDead() || a.IsInCombat() || a.IsPlayerTeammate() || !a.Is3DLoaded())
         return false
     endIf
+    if (LwOutfitFollows(a))
+        return false   ; Mantella's own followers (Follow action): their follow package moves them, not a drift
+    endIf
+    FormList anticsFollow = Game.GetFormFromFile(0x80F, "NPCAntics.esp") as FormList   ; Antics_FollowList (Follow Me spell)
+    if (anticsFollow && anticsFollow.HasForm(a))
+        return false
+    endIf
     if (_lwOrderActors && _lwOrderActors.Find(a) >= 0)
         return false   ; sitting down, going there, fetching drinks: our own orders
     endIf
@@ -869,7 +876,15 @@ Event OnLwStayOne(Form npcForm)
     if (!a || !ListenerScript.conversation.IsRunning())
         return
     endIf
-    a.PathToReference(PlayerRef, 1.0)   ; latent, on its own event thread
+    ; Not PathToReference: that call waits until the NPC arrives, and a wait left open when the game is
+    ; saved comes back on load (seen 2026-11-24 with Lydia). An offset walk ends after 8 s whatever happens.
+    a.KeepOffsetFromActor(PlayerRef, 0.0, 120.0, 0.0, afCatchUpRadius = 300.0, afFollowRadius = 120.0)
+    int t = 0
+    while (t < 16 && a.Is3DLoaded() && a.GetDistance(PlayerRef) > 200.0 && ListenerScript.conversation.IsRunning())
+        Utility.Wait(0.5)
+        t += 1
+    endWhile
+    a.ClearKeepOffsetFromActor()
     a.EvaluatePackage()                  ; back under Mantella's "stop to talk"
 EndEvent
 
@@ -8186,6 +8201,41 @@ function LwCavalryOrder(int aiOrders)
         Debug.Notification("Spoken cavalry orders need Whiterun Cavalry Training 0.7.0 or later.")
         return
     endIf
+    LwCavalrySyncFollowers()
     orders.SetValue(aiOrders as float)
     relay.Cast(PlayerRef, PlayerRef)
+endFunction
+
+; ------------------------------------------------------------------------------------------------ ;
+; LIVINGWORLD PATCH: Mantella's own followers ride too                                             ;
+; Mantella's Follow action puts an NPC in giafac_following + gia_FollowerQst but never makes them  ;
+; a player teammate, so the cavalry plugin (which looks for teammates / CurrentFollowerFaction)    ;
+; did not see them. We keep its FormList WCTG_MantellaFollowers (0x1D13, plugin 0.7.2+) filled     ;
+; with Mantella's current followers: after Follow, after Unfollow and before every spoken order.   ;
+; Without the plugin (or an older one without the list) nothing happens.                           ;
+; ------------------------------------------------------------------------------------------------ ;
+function LwCavalrySyncFollowers()
+    string plugin = "WhiterunCavalryTraining.esp"
+    if (Game.GetModByName(plugin) == 255)
+        return
+    endIf
+    FormList riders = Game.GetFormFromFile(0x00001D13, plugin) as FormList
+    if (!riders)
+        return
+    endIf
+    riders.Revert()
+    if (!gia_FollowerQst)
+        return
+    endIf
+    int n = gia_FollowerQst.GetNumAliases()
+    while (n > 0)
+        n -= 1
+        ReferenceAlias follower = gia_FollowerQst.GetNthAlias(n) as ReferenceAlias
+        if (follower)
+            Actor a = follower.GetActorReference()
+            if (a && !a.IsDead() && !a.IsChild() && LwOutfitFollows(a))
+                riders.AddForm(a)
+            endIf
+        endIf
+    endWhile
 endFunction
