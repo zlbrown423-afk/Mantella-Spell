@@ -159,7 +159,14 @@ def build_npc(src, template_fid, package_fid):
             done_pkid = True
         out.append(pack_sub(tag, v))
     if not any(s[0] == b'FULL' for s in subs):
-        raise SystemExit('the Dawnguard record has no FULL name; check the template flags before shipping')
+        # the Dawnguard record takes its name from its template; give her the same name outright so it never depends on that
+        full = pack_sub(b'FULL', NAME + b'\0')
+        marks = [i for i, x in enumerate(out) if x[:4] in (b'SHRT', b'DATA', b'DNAM', b'PNAM', b'HCLF', b'ZNAM', b'GNAM')]
+        if marks:
+            out.insert(marks[0], full)
+        else:
+            out.append(full)
+        print('  FULL added: Vigilant Vampire Hunter')
     if not done_pkid:
         out.append(pack_sub(b'PKID', struct.pack('<I', package_fid)))
     return record(b'NPC_', 0, NPC_ID, b''.join(out))
