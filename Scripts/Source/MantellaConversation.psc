@@ -1448,6 +1448,8 @@ int function buildActorSetting(Actor actorToBuild)
     int customActorValuesHandle = SKSE_HTTP.createDictionary()
     If (isPlayerCharacter)
         AddCustomPCValues(customActorValuesHandle, actorToBuild)
+    Else ; LIVINGWORLD PATCH: party command, who may speak for the player (a follower, never a child)
+        SKSE_HTTP.setBool(customActorValuesHandle, "mantella_lw_follower", repository.LwOutfitFollows(actorToBuild) && !actorToBuild.IsChild())
     EndIf
     SKSE_HTTP.setNestedDictionary(handle, mConsts.KEY_ACTOR_CUSTOMVALUES, customActorValuesHandle)
     return handle
@@ -1530,6 +1532,7 @@ int[] function BuildNearbyActorsContext()
             SKSE_HTTP.setString(actorHandle, "name", LivingWorldFog.RealName(nearbyActor)) ; LIVINGWORLD PATCH: fog
             float distanceInMeters = PlayerRef.GetDistance(nearbyActor) * toMeters
             SKSE_HTTP.setFloat(actorHandle, "distance", distanceInMeters)
+            SKSE_HTTP.setBool(actorHandle, "follower", repository.LwOutfitFollows(nearbyActor) && !nearbyActor.IsChild()) ; LIVINGWORLD PATCH: party command, followers nearby
             nearbyActorHandles[handleIndex] = actorHandle
             handleIndex += 1
         endIf
