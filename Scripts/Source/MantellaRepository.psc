@@ -4330,21 +4330,27 @@ endFunction
 
 ; Also called from MantellaTargetListenerScript.OnHit when the player hits a conversation NPC.
 function LwRecordHit(Actor victim, Form hitSource, string via)  ; not 'weapon': Papyrus names ignore case, so it clashes with the Weapon type
+    LwRecordHitWith(victim, hitSource, via, "", false)
+endFunction
+
+; extra: the contact intent fields (MantellaTargetListenerScript.LwHitIntent); strong: a hit that hurt or started a
+; fight, which is sent even inside the cooldown, so a bump just before a real blow cannot hide the blow.
+function LwRecordHitWith(Actor victim, Form hitSource, string via, string extra, bool strong)
     if (!LivingWorldReputationOn || !LivingWorldPerceptionOn || !victim || victim == PlayerRef || !LivingWorldIsPerson(victim))
         return
     endIf
     if (_lwScAny && LwSceneSlap(victim))
         return   ; a slap during an intimate scene is part of the scene (counted there), not an attack
     endIf
-    if (via != "assault" && victim.IsHostileToActor(PlayerRef))
-        return   ; fighting an enemy is not news
+    if (via != "assault" && !strong && victim.IsHostileToActor(PlayerRef))
+        return   ; fighting an enemy is not news (one who only turned on the player because of this hit is)
     endIf
     Spell castSpell = hitSource as Spell
     if (castSpell && !castSpell.IsHostile())
         return   ; an animation, expression or test spell cast on someone is not an attack
     endIf
     float now = Utility.GetCurrentRealTime()
-    if (victim == _lwLastHit && now - _lwLastHitAt < LwHitCooldownSeconds)
+    if (victim == _lwLastHit && now - _lwLastHitAt < LwHitCooldownSeconds && !strong)
         return
     endIf
     _lwLastHit = victim
@@ -4353,7 +4359,7 @@ function LwRecordHit(Actor victim, Form hitSource, string via)  ; not 'weapon': 
     if (hitSource)
         weaponName = hitSource.GetName()
     endIf
-    string rec = LivingWorldHeader("hit") + "|actor=" + LivingWorldActorField(PlayerRef) + "|target=" + LivingWorldActorField(victim) + "|item=" + weaponName + "|via=" + via + "|trank=" + victim.GetRelationshipRank(PlayerRef)
+    string rec = LivingWorldHeader("hit") + "|actor=" + LivingWorldActorField(PlayerRef) + "|target=" + LivingWorldActorField(victim) + "|item=" + weaponName + "|via=" + via + "|trank=" + victim.GetRelationshipRank(PlayerRef) + extra
     rec += LivingWorldWitnesses(PlayerRef, victim)
     LivingWorldQueue(rec)
 endFunction
