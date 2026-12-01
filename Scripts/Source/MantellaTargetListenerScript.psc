@@ -94,16 +94,17 @@ Event OnHit(ObjectReference akAggressor, Form akSource, Projectile akProjectile,
         endIf
         return
     endIf
+    bool lwQuiet = false
     if (akAggressor == PlayerRef && !abHitBlocked) ; LIVINGWORLD PATCH: reputation, the player hit this NPC
         string sourceName = ""
         if (akSource)
             sourceName = akSource.GetName()
         endIf
         if (sourceName != "Mantella" && sourceName != "Mantella Remove NPC" && sourceName != "Mantella End Conversation")
-            repository.LwRecordHit(self.GetActorReference(), akSource, "conversation")
+            lwQuiet = LwHitIntent(akSource, akProjectile, abPowerAttack, abSneakAttack, abBashAttack)
         endIf
     endIf
-    if repository.targetTrackingOnHit 
+    if repository.targetTrackingOnHit && !lwQuiet ; LIVINGWORLD PATCH: a follower bumped without harm is not news
         String aggressor
         if akAggressor == PlayerRef
             aggressor = getPlayerName()
@@ -259,3 +260,79 @@ Event OnDying(Actor akKiller)
         conversation.RemoveActorsFromConversation(actors)
     EndIf
 EndEvent
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; LIVINGWORLD PATCH: contact intent (livingworld/perception/contact.py in MantellaExtension).          ;
+; A hit from the player is only a game event: in VR a follower walking into the player's hand fires   ;
+; one too. This copies what the game can tell about intent (health before and after, weapon out,      ;
+; source, power/sneak/bash, follower, whether they turn on the player) and the server decides.        ;
+; One hit at a time per person: hits that land while one is being looked at only add to the streak,   ;
+; so a scuffle never stacks up waiting scripts. Returns true when it was a harmless follower bump.     ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+float _lwHp = -1.0
+float _lwHpAt = -100.0
+bool _lwHitBusy = false
+bool _lwLastQuiet = false
+int _lwStreak = 0
+float _lwStreakAt = -100.0
+
+bool function LwHitIntent(Form akSource, Projectile akProjectile, bool power, bool sneak, bool bash)
+    Actor victim = self.GetActorReference()
+    if (!victim)
+        return false
+    endIf
+    float now = Utility.GetCurrentRealTime()
+    if (now - _lwStreakAt > 10.0)
+        _lwStreak = 0
+    endIf
+    _lwStreak += 1
+    _lwStreakAt = now
+    if (_lwHitBusy)
+        return _lwLastQuiet
+    endIf
+    float hpNow = victim.GetActorValuePercentage("Health")
+    float hp0 = -1.0
+    if (_lwHp >= 0.0 && (now - _lwHpAt < 30.0 || _lwHp >= 0.999))
+        hp0 = _lwHp
+    elseIf (hpNow >= 0.999)
+        hp0 = 1.0   ; still at full health after the hit: it did no damage
+    endIf
+    bool pre = victim.IsInCombat() && victim.GetCombatTarget() == PlayerRef
+    if (pre)
+        return false   ; fighting someone already fighting the player is not news (as before)
+    endIf
+    _lwHitBusy = true
+    bool team = repository.LwOutfitFollows(victim)
+    string src = "weapon"
+    if (akProjectile)
+        src = "projectile"
+    elseIf (akSource as Spell)
+        src = "spell"
+    elseIf (!akSource || akSource.GetName() == "" || akSource.GetName() == "Unarmed")
+        src = "unarmed"
+    endIf
+    bool drawn = PlayerRef.IsWeaponDrawn()
+    Utility.Wait(1.0)   ; long enough to see whether they turn on the player
+    float hp1 = victim.GetActorValuePercentage("Health")
+    string vc = "none"
+    if (victim.IsInCombat())
+        vc = "other"
+        if (victim.GetCombatTarget() == PlayerRef)
+            vc = "player"
+        endIf
+    endIf
+    _lwHp = hp1
+    _lwHpAt = Utility.GetCurrentRealTime()
+    bool hurt = hp0 >= 0.0 && hp0 - hpNow >= 0.05
+    bool strong = hurt || vc == "player" || power || sneak || bash
+    string extra = "|hp1=" + hpNow + "|drawn=" + (drawn as int) + "|src=" + src + "|pa=" + (power as int) + "|sn=" + (sneak as int) + "|ba=" + (bash as int) + "|team=" + (team as int) + "|vc=" + vc + "|pre=" + (pre as int) + "|streak=" + _lwStreak
+    if (hp0 >= 0.0)
+        extra = "|hp0=" + hp0 + extra
+    endIf
+    repository.LwRecordHitWith(victim, akSource, "conversation", extra, strong)
+    _lwLastQuiet = team && !strong && !pre
+    _lwHitBusy = false
+    return _lwLastQuiet
+endFunction
+

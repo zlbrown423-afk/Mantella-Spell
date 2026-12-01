@@ -1395,6 +1395,7 @@ function AddLivingWorldGuardInfo(int handle, Actor actorToBuild)
         return
     endif
     SKSE_HTTP.setBool(handle, "mantella_lw_is_guard", actorToBuild.IsGuard())
+    SKSE_HTTP.setBool(handle, "mantella_lw_follower", repository.LwOutfitFollows(actorToBuild)) ; LIVINGWORLD PATCH: memory integrity (companions hear from the start, follow orders are state)
     Faction crime = actorToBuild.GetCrimeFaction()
     if (crime)
         int fid = crime.GetFormID()
