@@ -7,7 +7,7 @@ $compiler = 'C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Editio
 $vanilla  = 'D:\ModdingTools\VanillaScripts\Source\Scripts'
 $gameData = 'D:\SteamLibrary\steamapps\common\SkyrimVR\Data'
 $python   = 'D:\ModdingTools\MantellaForks\venv\Scripts\python.exe'
-$version  = '0.2.0'
+$version  = '0.3.0'
 # ModEvent, StringUtil, Cell.GetNthRef (SKSE) and SKSE_HTTP (Mantella) are needed. SKSE's sources come from the
 # game's Data folder when the vanilla set lacks them; SKSE_HTTP.psc comes from this repository.
 $skse     = "$gameData\Scripts\Source"
