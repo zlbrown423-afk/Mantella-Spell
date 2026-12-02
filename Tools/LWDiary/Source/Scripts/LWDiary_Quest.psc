@@ -23,6 +23,9 @@ Int Port = 4999
 Cell _lastCell
 Float _lastRealTime
 Float _askedAt = -100.0
+Int _version = 0       ; the plugin version that last registered the events (3 = 0.3.0)
+Bool _waiting = False   ; a diary was opened and its pages have not been shown yet
+Int _waitTicks = 0      ; timer ticks (only counted outside menus) spent waiting for the server's answer
 
 Event OnInit()
 	If IsRunning()
@@ -40,6 +43,8 @@ Function Setup()
 	RegisterForModEvent("LivingWorld_DiaryKeeper", "OnDiaryKeeper")
 	RegisterForModEvent("LivingWorld_DiaryOpened", "OnDiaryOpened")
 	RegisterForModEvent("LivingWorld_DiaryPages", "OnDiaryPages")
+	RegisterForModEvent("SKSE_HTTP_OnHttpReplyReceived", "OnHttpReply")
+	_version = 3
 	_lastRealTime = Utility.GetCurrentRealTime()
 	RegisterForSingleUpdate(PollSeconds)
 EndFunction
@@ -47,12 +52,23 @@ EndFunction
 ; Every few seconds: has the player walked into another cell? Cheap; nothing else runs on the timer.
 Event OnUpdate()
 	Float now = Utility.GetCurrentRealTime()
-	If now < _lastRealTime   ; the game was started again and a save loaded: make sure the events are heard
+	If now < _lastRealTime || _version < 3   ; the game was started again and a save loaded, or a save from before
+		; 0.3.0 (whose quest never registered for the HTTP replies): make sure the events are heard
+		_version = 3
 		RegisterForModEvent("LivingWorld_DiaryKeeper", "OnDiaryKeeper")
 		RegisterForModEvent("LivingWorld_DiaryOpened", "OnDiaryOpened")
 		RegisterForModEvent("LivingWorld_DiaryPages", "OnDiaryPages")
+		RegisterForModEvent("SKSE_HTTP_OnHttpReplyReceived", "OnHttpReply")
+		_waiting = False   ; an answer asked for before the load will not come
 	EndIf
 	_lastRealTime = now
+	If _waiting
+		_waitTicks += 1
+		If _waitTicks >= 3   ; about 12 seconds of play since the book was closed, and no pages
+			_waiting = False
+			Debug.Notification("The diary's pages blur together. (No answer from the Mantella server: is it running?)")
+		EndIf
+	EndIf
 	Actor player = Game.GetPlayer()
 	Cell here = player.GetParentCell()
 	If here && here != _lastCell
@@ -171,7 +187,9 @@ Function LayOnTable(Int i, Cell here, Actor player)
 	placed.SetDisplayName(Titles[i], True)
 	placed.SetActorOwner(owner.GetActorBase())   ; taking it is theft
 	placed.MoveTo(table, 0.0, 0.0, table.GetHeight() + 8.0)
-	placed.ApplyHavokImpulse(0.0, 0.0, -1.0, 0.5)   ; let it settle on the table top
+	If placed.Is3DLoaded()
+		placed.ApplyHavokImpulse(0.0, 0.0, -1.0, 0.5)   ; let it settle on the table top
+	EndIf
 EndFunction
 
 ; ---- reading ----
@@ -183,13 +201,18 @@ Event OnDiaryOpened(Form bookForm)
 	EndIf
 	Int i = Books.Find(diaryRef)
 	If i < 0 || !Owners[i] || NpcIds[i] <= 0
+		Debug.Notification("The handwriting is too cramped to make out.")
 		Return
 	EndIf
 	Float now = Utility.GetCurrentRealTime()
-	If now - _askedAt < 3.0
+	; real time starts again from 0 at each game launch, and _askedAt is kept in the save: a time from an earlier
+	; launch is in the "future" and must not hold the book shut (before 0.3.0 it did, often for hours)
+	If now >= _askedAt && now - _askedAt < 3.0
 		Return
 	EndIf
 	_askedAt = now
+	_waiting = True
+	_waitTicks = 0
 	Actor owner = Owners[i]
 	Actor player = Game.GetPlayer()
 	Bool seen = Sees(owner, player)
@@ -244,9 +267,41 @@ Function Witnesses(Actor owner, Actor player, Int[] ids, String[] names)
 	EndWhile
 EndFunction
 
+; The server's answer to the request above. It is read here, straight from SKSE_HTTP, so the pages show whether or
+; not a Mantella conversation is running (MantellaConversation's quest, which passes the answer on as
+; LivingWorld_DiaryPages, is stopped between conversations). Every other reply is left alone.
+Event OnHttpReply(Int handle)
+	If !_waiting || SKSE_HTTP.getString(handle, "mantella_reply_type", "") != "mantella_lw_diary"
+		Return
+	EndIf
+	String[] pages = SKSE_HTTP.getStringArray(handle, "mantella_lw_diary_pages")
+	String joined = ""
+	Int k = 0
+	While pages && k < pages.Length
+		If k > 0
+			joined += "<pg>"
+		EndIf
+		joined += pages[k]
+		k += 1
+	EndWhile
+	ShowPages(SKSE_HTTP.getString(handle, "mantella_lw_diary_title", "Diary"), joined)
+EndEvent
+
+; The same answer passed on by MantellaConversation (while a conversation runs). Whichever comes first is shown.
+Event OnDiaryPages(String title, String joined)
+	ShowPages(title, joined)
+EndEvent
+
 ; The server's pages, joined with "<pg>". Shown one message box at a time once the book is closed
 ; (Utility.Wait does not count down while a menu is open, so each wait ends after its box is closed).
-Event OnDiaryPages(String title, String joined)
+Function ShowPages(String title, String joined)
+	If !_waiting   ; already shown (both routes deliver the same answer), or nobody asked
+		Return
+	EndIf
+	_waiting = False
+	If joined == ""
+		joined = "Only a few lines so far, crossed out and written over. Nothing you can make out."
+	EndIf
 	Utility.Wait(0.3)
 	Int total = 1
 	Int at = StringUtil.Find(joined, "<pg>", 0)
@@ -273,4 +328,4 @@ Event OnDiaryPages(String title, String joined)
 		start = stop + 4
 		page += 1
 	EndWhile
-EndEvent
+EndFunction
