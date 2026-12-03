@@ -13,6 +13,7 @@ population: at most Garrison slots per site, one slot per person across all site
 
 Message Property MenuMain Auto            ; LWTerritory_Menu
 Message Property MenuSites Auto           ; LWTerritory_SitePick
+Message Property MenuDebug Auto           ; LWTerritory_DebugMenu
 Spell Property RaiseStandard Auto         ; LWTerritory_Spell: the power, given to the player once
 
 ; ---- tunables (change with: cqf LWTerritory_Quest SetTunable "name" value, or edit here) ----
@@ -599,6 +600,37 @@ Function OpenMenu()
 		RecallNearest()
 	ElseIf choice == 6
 		TransferNearest()
+	ElseIf choice == 7
+		DebugMenuOpen(here)
+	EndIf
+EndFunction
+
+; Test tools without the console: status, occupy or clear the camp you stand in, reset every camp.
+Function DebugMenuOpen(Int here)
+	If !MenuDebug
+		Return
+	EndIf
+	Int pick = MenuDebug.Show()
+	If pick == 0
+		DebugStatus()
+	ElseIf pick == 1
+		If here < 0
+			Debug.Notification("Stand at one of the camps first.")
+		ElseIf Owner[here] == OWN_WARDENS
+			Debug.Notification("The Plains Wardens hold " + Names[here] + ". Stand down first.")
+		Else
+			DebugSetOwner(here, OWN_THALMOR)
+			Debug.Notification("The Thalmor take " + Names[here] + " (test).")
+		EndIf
+	ElseIf pick == 2
+		If here < 0
+			Debug.Notification("Stand at one of the camps first.")
+		Else
+			DebugSetOwner(here, OWN_NONE)
+			Debug.Notification(Names[here] + " is cleared and cooling down (test).")
+		EndIf
+	ElseIf pick == 3
+		DebugReset()
 	EndIf
 EndFunction
 

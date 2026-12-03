@@ -26,7 +26,10 @@ Mod event `LivingWorld_Territory` (string = record body, float 1 = add witnesses
 Site vias: occupied, reinforced, cleared, withdrawn, established, contested, abandoned. Garrison vias: assign,
 recall, dead, transfer.
 
-## Testing (console)
+## Testing
+The power's menu has **Debug tools** (show every camp, occupy this camp now, drive the Thalmor out, reset all camps). Skyrim's console here has no `cqf`; these replace it.
+
+Old console notes (do not work without `cqf`):
 `cqf LWTerritory_Quest DebugStatus` | `DebugSetOwner <site 0-7> <0 none, 2 thalmor, 3 wardens>` |
 `DebugOccupyNow <site>` | `DebugReset` (removes every soldier and prop this made, camps back to bandit).
 Tunables are script properties: `Enabled`, `ThalmorStrength`, `CooldownDays`, `ReclaimExtraDays`,
