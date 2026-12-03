@@ -28,6 +28,8 @@ Float Property ReinforceEveryDays = 3.0 Auto
 Float Property WithdrawAfterDays = 40.0 Auto     ; a thin, forgotten garrison goes home after this long
 Float Property WarnSeconds = 60.0 Auto           ; the Thalmor watch a trespasser this long before they act
 Float Property SpawnRing = 350.0 Auto
+Float Property LeashRadius = 1400.0 Auto         ; posted people and soldiers further than this from the camp (and not fighting or following you) walk back
+Float Property PatrolRadius = 450.0 Auto         ; how far from the camp marker a patrol walk goes
 Int Property GarrisonCap = 6 Auto Hidden         ; slots per site (array size, do not change after a game started)
 
 Int Property SITES = 8 AutoReadOnly
@@ -333,7 +335,10 @@ Function InsideThalmor(Int i, Float now)
 		If attacked || stayed >= WarnSeconds
 			GoHostile(i)
 		EndIf
-	Else
+	EndIf
+	; wary but not fighting: keep to the camp
+	If !Hostile[i]
+		Leash(i, siteMark)
 		PatrolOne(i, siteMark)
 	EndIf
 EndFunction
@@ -458,15 +463,35 @@ Function PatrolOne(Int i, ObjectReference siteMark)
 	Int s = i * 6
 	Int k = Utility.RandomInt(0, 5)
 	Actor a = Slot[s + k]
-	If a && !a.IsDead() && !a.IsInCombat()
+	If a && !a.IsDead() && !a.IsInCombat() && !a.IsPlayerTeammate()
 		Int h = ModEvent.Create("LWTerritory_Patrol")
 		If h
 			ModEvent.PushForm(h, a)
 			ModEvent.PushForm(h, siteMark)
-			ModEvent.PushFloat(h, Utility.RandomFloat(-450.0, 450.0))
+			ModEvent.PushFloat(h, Utility.RandomFloat(0.0 - PatrolRadius, PatrolRadius))
 			ModEvent.Send(h)
 		EndIf
 	EndIf
+EndFunction
+
+; Anyone more than LeashRadius from the camp marker who is not fighting and not following the player walks back
+; to the middle of the camp (their own AI would let them wander off).
+Function Leash(Int i, ObjectReference siteMark)
+	Int s = i * 6
+	Int k = 0
+	While k < 6
+		Actor a = Slot[s + k]
+		If a && !a.IsDead() && !a.IsInCombat() && !a.IsPlayerTeammate() && a.GetDistance(siteMark) > LeashRadius
+			Int h = ModEvent.Create("LWTerritory_Patrol")
+			If h
+				ModEvent.PushForm(h, a)
+				ModEvent.PushForm(h, siteMark)
+				ModEvent.PushFloat(h, 0.0)
+				ModEvent.Send(h)
+			EndIf
+		EndIf
+		k += 1
+	EndWhile
 EndFunction
 
 Event OnPatrol(Form who, Form where, Float offset)
@@ -538,8 +563,17 @@ Function InsideWardens(Int i, Float now)
 		EndIf
 		k += 1
 	EndWhile
-	FindAnchor(i)
+	ObjectReference siteMark = FindAnchor(i)
 	SuppressBandits(i)
+	If siteMark
+		PlaceWardenStandard(i, siteMark)
+		Leash(i, siteMark)
+		PatrolOne(i, siteMark)
+	EndIf
+EndFunction
+
+; Until the Wardens' own banner art exists, no standard is placed (see the README).
+Function PlaceWardenStandard(Int i, ObjectReference siteMark)
 EndFunction
 
 ; The power's effect calls this. The menu works on the holding the player is standing in and, for the

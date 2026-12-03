@@ -33,7 +33,7 @@ Tunables are script properties: `Enabled`, `ThalmorStrength`, `CooldownDays`, `R
 `OccupyDelayMinDays/MaxDays`, `ReinforceEveryDays`, `WithdrawAfterDays`, `WarnSeconds`, `SpawnRing`.
 
 ## Known limits (first build, untested in game)
-* The anchor is the camp's map marker, matched by name; Swindler's Den and Rannveig's Fast are interiors, so their
+* Posted people and soldiers are leashed: further than `LeashRadius` (1400) from the camp marker, not fighting and not following you, they walk back; they also patrol within `PatrolRadius` (450). The anchor is the camp's map marker, matched by name; Swindler's Den and Rannveig's Fast are interiors, so their
   garrison stands at the entrance. A site whose marker is not found simply gets no bodies (numbers only).
 * The Wardens' banner art and the 8-soldier musterable pool are not in yet (banner needs a texture-swapped static
   from the heraldry plugin; the pool needs a guard base to be looked up). Posted people walk to the holding and
