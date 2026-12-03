@@ -20,6 +20,7 @@ $Effect = "000801:$M"
 $Spell  = "000802:$M"
 $Menu   = "000810:$M"
 $Sites  = "000811:$M"
+$DebugM = "000812:$M"
 
 Put 'spriggit-meta.json' @"
 {
@@ -138,6 +139,9 @@ MenuButtons:
     Value: Send this person elsewhere
 - Text:
     TargetLanguage: English
+    Value: Debug tools
+- Text:
+    TargetLanguage: English
     Value: Close
 "@
 
@@ -161,6 +165,36 @@ MenuButtons:
 $buttons
 "@
 
+Put "Messages\LWTerritory_DebugMenu - 000812_$M.yaml" @"
+FormKey: $DebugM
+EditorID: LWTerritory_DebugMenu
+Name:
+  TargetLanguage: English
+  Value: Territory test tools
+Description:
+  TargetLanguage: English
+  Value: 'For testing. Occupy and clear work on the camp you are standing at.'
+Flags:
+- MessageBox
+DisplayTime: 0
+MenuButtons:
+- Text:
+    TargetLanguage: English
+    Value: Show every camp
+- Text:
+    TargetLanguage: English
+    Value: Occupy this camp now
+- Text:
+    TargetLanguage: English
+    Value: Drive the Thalmor out here
+- Text:
+    TargetLanguage: English
+    Value: Reset all camps
+- Text:
+    TargetLanguage: English
+    Value: Close
+"@
+
 Put "Quests\LWTerritory_Quest - 000800_$M.yaml" @"
 FormKey: $Quest
 EditorID: LWTerritory_Quest
@@ -174,6 +208,9 @@ VirtualMachineAdapter:
     - MutagenObjectType: ScriptObjectProperty
       Name: MenuSites
       Object: $Sites
+    - MutagenObjectType: ScriptObjectProperty
+      Name: MenuDebug
+      Object: $DebugM
     - MutagenObjectType: ScriptObjectProperty
       Name: RaiseStandard
       Object: $Spell
