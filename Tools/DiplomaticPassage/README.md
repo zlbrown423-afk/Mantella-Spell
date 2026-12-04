@@ -17,11 +17,39 @@ Imperial delegates can do the same in Windhelm.
 | **Diplomatic Passage** | one NPC (e.g. Ulfric) | Places that one person under safe conduct now. Casting again says "already under safe conduct". |
 | **Designate Delegate** | an NPC | Adds them to your delegation list, or removes them if they are already on it. While safe conduct is in force they are protected (or released) at once. Up to 20. |
 | **Delegation Safe Conduct** | yourself | Places everyone on the delegation list under safe conduct. Cast again while it runs: adds anyone missing and shows the count. |
-| **End Safe Conduct** | yourself | Ends it and puts everything back exactly as it was. |
+| **Diplomatic Radius** | yourself | Turns the diplomatic radius on or off (see below). |
+| **End Safe Conduct** | yourself | Ends safe conduct **and** the diplomatic radius and puts everything back exactly as it was. |
 
 Typical use: cast *Designate Delegate* at Ulfric, Galmar and the Stormcloak guards who travel with you (and
 Tullius, Rikke or an Imperial escort if they are part of the talks), then cast *Delegation Safe Conduct* before
 you reach the city gate. Cast *End Safe Conduct* when the talks are over.
+
+## Diplomatic Radius (proximity mode)
+
+While the radius is on, every Imperial and Stormcloak person within **150 feet** of you (about 46 m; change with
+`set DP_ZoneRadiusFeet to 200`) is protected from the other side: neither starts a fight with the other while
+both are inside. Someone who walks out of the radius, unloads with a cell change, dies, or is blacklisted is
+released at once and behaves normally again. It follows you as you move.
+
+* Protects up to 40 people at a time; nobody is registered twice.
+* Same-side fights, fights with creatures, bandits, the Thalmor or anyone outside the radius are left alone.
+* Delegates count too: a delegate is protected from everyone in the radius.
+* Whitelist (always eligible, e.g. a companion or envoy who is in neither faction) and blacklist (never
+  protected), by actor or base record: `cqf DP_Quest WhitelistAdd <ref>`, `WhitelistRemove`, `BlacklistAdd`,
+  `BlacklistRemove` (in the console, click the person first and use `cqf DP_Quest WhitelistAdd` with their
+  ref id, which `prid` shows).
+* A registry keeps, for each person, their side, their ranks in `CWImperialFaction` / `CWSonsFaction` and their
+  aggression when they entered. On release the ranks are compared; the mod never changes them, so a difference
+  means another mod or quest did, and it is logged as a restoration failure (not undone).
+* There is no MCM: an MCM needs SkyUI and SKSE, and this mod is kept free of both. Settings are the console
+  globals below (they are saved in your save game).
+
+Debug logging (Papyrus log, `Documents\My Games\Skyrim VR\Logs\Script\Papyrus.0.log`, needs
+`bEnableLogging=1` and `bEnableTrace=1` under `[Papyrus]` in `SkyrimVR.ini`). Every line starts with
+`[DiplomaticPassage]`: `zone: detected`, `zone: registered ... side, ranks, aggression`,
+`zone: protection activated`, `zone: ... left the radius` / `unloaded (cell change)` / `died`,
+`zone: original behaviour restored`, `restored ... aggression`, and `RESTORATION FAILURE ...` if a value did
+not come back. `set DP_Debug to 1` also shows a short on-screen count as people enter.
 
 ## How the hostility works (what was checked)
 
@@ -76,6 +104,11 @@ journal and state are saved in your save game.
 * **Time limit**: `set DP_MaxHours to 6` ends safe conduct after 6 game hours (0 = no limit, default).
 * **Emergency**: `cqf DP_Quest EmergencyRestore` restores everything no matter what state the mod is in.
 * **Duplicate casts**: casting any spell twice never double-applies (one alias and one journal entry per person).
+* **Cell change / leaving**: people who unload or leave range are released at the next check (2 s), and a
+  location change triggers a check at once.
+* **Player death**: everything is restored on the spot; loading a save then brings back that save's own state.
+* **Restores are verified**: after restoring aggression or a relationship the value is read back; a mismatch is
+  counted (`Status` shows it) and logged as `RESTORATION FAILURE`.
 
 ## Settings (console)
 
@@ -84,10 +117,13 @@ journal and state are saved in your save game.
 | `DP_CalmDelegates` | 1 | Delegates Unaggressive while protected |
 | `DP_CalmHosts` | 0 | Nearby other-side personnel Unaggressive while in range |
 | `DP_ScanRadius` | 6000 | How far from you (units, ~85 m) counterparts are covered. Max 8000 |
-| `DP_MaxHours` | 0 | Auto-end after this many game hours (0 = never) |
+| `DP_MaxHours` | 0 | Auto-end safe conduct after this many game hours (0 = never) |
+| `DP_ZoneRadiusFeet` | 150 | Diplomatic radius in feet (21.33 units per foot; capped at 8000 units = 375 ft) |
+| `DP_CalmZone` | 0 | People inside the radius Unaggressive while inside |
+| `DP_Debug` | 0 | 1 = short on-screen notes as people enter the radius |
 
-Console functions: `cqf DP_Quest Status`, `cqf DP_Quest Diagnose`, `cqf DP_Quest StartDelegation`,
-`cqf DP_Quest EndSafeConduct`, `cqf DP_Quest EmergencyRestore`, `cqf DP_Quest ClearRoster`.
+Console functions: `cqf DP_Quest Status`, `Diagnose`, `StartDelegation`, `ToggleRadius`, `EndSafeConduct`,
+`EmergencyRestore`, `ClearRoster`, `WhitelistAdd/Remove <ref>`, `BlacklistAdd/Remove <ref>`.
 
 ## Install (Vortex)
 
@@ -104,8 +140,7 @@ right pane. Nothing else differs.
 
 Not yet run. This is the test that decides whether the VR build works:
 
-1. Save first. Then `player.moveto 0001414D`? No: use `prid` with Ulfric's reference from the record check, or
-   travel to the Palace of the Kings.
+1. Save first. Go to Ulfric (`coc PalaceOfTheKings01`, or walk in).
 2. Cast **Designate Delegate** at Ulfric (and Galmar). Expect "Joined the delegation (n delegates)".
 3. Bring them to Solitude: make them follow (Mantella "follow me" or your follower framework), or for a quick
    test `prid <Ulfric ref>` then `moveto player` once you stand inside the Solitude gate.
@@ -115,21 +150,25 @@ Not yet run. This is the test that decides whether the VR build works:
    the gate and down to Castle Dour. Expect: no guard draws on Ulfric or Galmar; they don't draw on guards.
 6. Open the console and run `cqf DP_Quest Diagnose`. Expect "... none hostile". If it says some pairings are
    still enemies, run `set DP_CalmHosts to 1` and test again (report this result: it decides the default).
-7. Unaffiliated check: `player.placeatme` a Stormcloak soldier (`000AA8D7` or any Stormcloak base) near the
-   guards. Expect the guards to attack *him* as normal.
+7. Unaffiliated check: find a Stormcloak soldier base with `help "Stormcloak Soldier" 4` and
+   `player.placeatme <id>` near the guards. Expect the guards to attack *him* as normal.
 8. Save, quit to desktop, reload: safe conduct still in force (step 5 behaviour), `cqf DP_Quest Status` shows
    the same counts.
 9. Cast **End Safe Conduct**. Expect "Safe conduct ended". Ulfric's aggression is back
    (`prid <Ulfric>`, `getav aggression` shows the original value), and the guards attack him again.
 10. Bilateral: register Tullius, take him to Windhelm with safe conduct, expect the same from the Stormcloak
     guards.
+11. Diplomatic Radius: End Safe Conduct, cast **Diplomatic Radius**, place a Stormcloak soldier next to two
+    Solitude guards. Expect no fight while all three are within 150 ft of you. Walk away (or
+    `set DP_ZoneRadiusFeet to 20`): the log shows "left the radius" and "original behaviour restored", and they
+    fight. Place a wolf (`player.placeatme 00023ABE`): the guards still kill it.
 
 ## Uninstall and save recovery
 
 1. In game: cast **End Safe Conduct** (or `cqf DP_Quest EmergencyRestore`), wait for the message, save.
 2. Quit, disable the mod in Vortex, Deploy. Load the save made in step 1.
 
-If you removed the mod while safe conduct was still on: the two factions vanish with the plugin, so nobody
+If you removed the mod while safe conduct or the radius was still on: the two factions vanish with the plugin, so nobody
 stays in them. What can stay behind is a delegate's Aggression of 0 (and, rarely, a lifted grudge). Fix in the
 console for each delegate: `prid <ref>` then `setav aggression 1` (1 = Aggressive, the usual value for Ulfric,
 Galmar, guards and soldiers). Papyrus will log "cannot find script DP_..." warnings once; they are harmless and

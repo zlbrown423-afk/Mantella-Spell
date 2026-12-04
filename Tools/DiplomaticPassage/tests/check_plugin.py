@@ -2,8 +2,10 @@
 
 Needs `pwsh` and `spriggit` on PATH (on the play PC: run after build.ps1 and pass --esp Build\\DiplomaticPassage.esp).
 Checks what the game will actually read:
-* master list is Skyrim.esm only; 2 FACT, 3 QUST, 4 MGEF, 4 SPEL, 5 GLOB, nothing that overrides a vanilla record;
-* faction relations: delegate<->delegate Ally, delegate->host Friend, host->delegate Friend, host<->host none;
+* master list is Skyrim.esm only; 3 FACT, 4 QUST, 5 MGEF, 5 SPEL, 7 GLOB, 2 FLST, no vanilla record overridden;
+* faction relations: delegate<->delegate Ally, delegate<->host Friend, delegate<->zone Friend, zone<->zone
+  Friend, host<->host none, host<->zone none;
+* DP_ZoneQuest: 40 aliases with DP_ZoneFaction + DP_ProtectedAlias;
 * DP_SessionQuest: 60 aliases, the first 20 carry DP_DelegateFaction, the other 40 DP_HostFaction (ALFC),
   and every alias has the DP_ProtectedAlias script in the quest's VMAD;
 * DP_ScanQuest: 40 aliases, each with 5 fill conditions (CTDA) and no factions;
@@ -25,7 +27,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "Tools"))
 import inspect_hostility as ih  # noqa: E402
 
-ih.Plugin.WANT = {b"FACT", b"QUST", b"MGEF", b"SPEL", b"GLOB", b"NPC_", b"RELA", b"LVLN"}
+ih.Plugin.WANT = {b"FACT", b"QUST", b"MGEF", b"SPEL", b"GLOB", b"FLST", b"NPC_", b"RELA", b"LVLN"}
 M = "diplomaticpassage.esp"
 
 
@@ -70,7 +72,7 @@ def main(argv=None):
         counts = {}
         for r in p.records:
             counts[r.rtype] = counts.get(r.rtype, 0) + 1
-        want = {"FACT": 2, "QUST": 3, "MGEF": 4, "SPEL": 4, "GLOB": 5}
+        want = {"FACT": 3, "QUST": 4, "MGEF": 5, "SPEL": 5, "GLOB": 7, "FLST": 2}
         if counts != want:
             errors.append(f"record counts {counts} != {want}")
 
@@ -84,8 +86,10 @@ def main(argv=None):
                 rel[f & 0xFFFFFF] = ih.REACTIONS[react]
             return rel
 
-        dele, host = fid("DP_DelegateFaction"), fid("DP_HostFaction")
-        if relations("DP_DelegateFaction") != {dele: "Ally", host: "Friend"}:
+        dele, host, zonef = fid("DP_DelegateFaction"), fid("DP_HostFaction"), fid("DP_ZoneFaction")
+        if relations("DP_ZoneFaction") != {dele: "Friend", zonef: "Friend"}:
+            errors.append(f"DP_ZoneFaction relations wrong: {relations('DP_ZoneFaction')}")
+        if relations("DP_DelegateFaction") != {dele: "Ally", host: "Friend", zonef: "Friend"}:
             errors.append(f"DP_DelegateFaction relations wrong: {relations('DP_DelegateFaction')}")
         if relations("DP_HostFaction") != {dele: "Friend"}:
             errors.append(f"DP_HostFaction relations wrong (hosts must not ally each other): "
@@ -113,6 +117,16 @@ def main(argv=None):
             if n != 5 or any(t == "ALFC" for t, _ in b):
                 errors.append(f"scan alias {i}: {n} conditions (want 5), factions present={any(t == 'ALFC' for t, _ in b)}")
 
+        zq = by_edid["DP_ZoneQuest"]
+        zblocks = aliases(zq)
+        if len(zblocks) != 40:
+            errors.append(f"DP_ZoneQuest has {len(zblocks)} aliases, want 40")
+        for i, b in enumerate(zblocks):
+            alfc = [struct.unpack_from("<I", d)[0] & 0xFFFFFF for t, d in b if t == "ALFC"]
+            if alfc != [zonef]:
+                errors.append(f"zone alias {i}: factions {alfc}, want [{zonef:#x}]")
+        if (zq.first("VMAD") or b"").count(b"DP_ProtectedAlias") != 40:
+            errors.append("DP_ProtectedAlias must be on all 40 zone aliases")
         main_q = by_edid["DP_Quest"]
         dnam = main_q.first("DNAM")
         if not dnam or not (struct.unpack_from("<H", dnam)[0] & 0x1):
@@ -124,7 +138,7 @@ def main(argv=None):
         pb = aliases(main_q)
         if len(pb) != 1 or not any(t == "ALFR" and struct.unpack_from("<I", d)[0] == 0x14 for t, d in pb[0]):
             errors.append("DP_Quest player alias is not forced to PlayerRef (000014)")
-        for e in ("DP_SessionQuest", "DP_ScanQuest"):
+        for e in ("DP_SessionQuest", "DP_ScanQuest", "DP_ZoneQuest"):
             d = by_edid[e].first("DNAM")
             if d and struct.unpack_from("<H", d)[0] & 0x1:
                 errors.append(f"{e} must not be Start Game Enabled")

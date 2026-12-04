@@ -22,6 +22,14 @@ $SessionQuest = "000801:$M"
 $ScanQuest    = "000802:$M"
 $DelegateFac  = "000803:$M"
 $HostFac      = "000804:$M"
+$ZoneFac      = "000805:$M"
+$ZoneQuest    = "000806:$M"
+$Whitelist    = "000807:$M"
+$Blacklist    = "000808:$M"
+$EffRadius    = "000814:$M"
+$SpRadius     = "000824:$M"
+$GZoneFeet    = "000835:$M"
+$GCalmZone    = "000836:$M"
 $EffPassage   = "000810:$M"
 $EffDesignate = "000811:$M"
 $EffDelegation= "000812:$M"
@@ -44,6 +52,7 @@ $CWSons         = '02BF9B:Skyrim.esm'
 $DelegateSlots = 20    # session aliases 0..19   = protected delegates
 $HostSlots     = 40    # session aliases 20..59  = nearby Imperial / Stormcloak personnel (counterparts)
 $ScanSlots     = 40    # scan aliases 0..39
+$ZoneSlots     = 40    # zone aliases 0..39 = people inside the diplomatic radius
 
 Put 'spriggit-meta.json' @"
 {
@@ -80,6 +89,18 @@ Put "Globals\DP_CalmHosts - 000831_$M.yaml"      (GlobalYaml $GCalmHosts 'DP_Cal
 Put "Globals\DP_ScanRadius - 000832_$M.yaml"     (GlobalYaml $GRadius 'DP_ScanRadius' 'GlobalFloat' 6000)
 Put "Globals\DP_MaxHours - 000833_$M.yaml"       (GlobalYaml $GMaxHours 'DP_MaxHours' 'GlobalFloat' 0)
 Put "Globals\DP_Debug - 000834_$M.yaml"          (GlobalYaml $GDebug 'DP_Debug' 'GlobalShort' 0)
+Put "Globals\DP_ZoneRadiusFeet - 000835_$M.yaml" (GlobalYaml $GZoneFeet 'DP_ZoneRadiusFeet' 'GlobalFloat' 150)
+Put "Globals\DP_CalmZone - 000836_$M.yaml"       (GlobalYaml $GCalmZone 'DP_CalmZone' 'GlobalShort' 0)
+
+# ---- whitelist / blacklist for the diplomatic radius (actors or their base records) -----------------------
+Put "FormLists\DP_Whitelist - 000807_$M.yaml" @"
+FormKey: $Whitelist
+EditorID: DP_Whitelist
+"@
+Put "FormLists\DP_Blacklist - 000808_$M.yaml" @"
+FormKey: $Blacklist
+EditorID: DP_Blacklist
+"@
 
 # ---- factions -------------------------------------------------------------------------------------------
 # Added ONLY through the session quest's aliases, so the engine takes them away again when an alias is cleared
@@ -96,6 +117,27 @@ Relations:
 - Target: $DelegateFac
   Reaction: Ally
 - Target: $HostFac
+  Reaction: Friend
+- Target: $ZoneFac
+  Reaction: Friend
+Flags:
+- HiddenFromPC
+CrimeValues:
+  StealMult: 1
+"@
+
+# Everyone inside the diplomatic radius: friends of each other and of delegates, nothing else. Members of the
+# zone keep fighting creatures, bandits and anyone outside the zone exactly as before.
+Put "Factions\DP_ZoneFaction - 000805_$M.yaml" @"
+FormKey: $ZoneFac
+EditorID: DP_ZoneFaction
+Name:
+  TargetLanguage: English
+  Value: Diplomatic radius
+Relations:
+- Target: $DelegateFac
+  Reaction: Friend
+- Target: $ZoneFac
   Reaction: Friend
 Flags:
 - HiddenFromPC
@@ -182,11 +224,13 @@ Effects:
 Put "MagicEffects\DP_PassageEffect - 000810_$M.yaml" (EffectYaml $EffPassage 'DP_PassageEffect' 'DP_PassageEffect' 'Diplomatic Passage' 'TargetActor' 'Places the person you cast this at under safe conduct: the other side will not attack them and they will not start a fight with the other side until you end it.')
 Put "MagicEffects\DP_DesignateEffect - 000811_$M.yaml" (EffectYaml $EffDesignate 'DP_DesignateEffect' 'DP_DesignateEffect' 'Designate Delegate' 'TargetActor' 'Adds the person you cast this at to your delegation, or removes them if they are already in it.')
 Put "MagicEffects\DP_DelegationEffect - 000812_$M.yaml" (EffectYaml $EffDelegation 'DP_DelegationEffect' 'DP_DelegationEffect' 'Delegation Safe Conduct' 'Self' 'Places every registered delegate under safe conduct. Cast again while it runs to see who is protected.')
+Put "MagicEffects\DP_RadiusEffect - 000814_$M.yaml" (EffectYaml $EffRadius 'DP_RadiusEffect' 'DP_RadiusEffect' 'Diplomatic Radius' 'Self' 'Turns the diplomatic radius on or off. While on, Imperial and Stormcloak people near you will not start fights with each other; they go back to normal when they leave it.')
 Put "MagicEffects\DP_EndEffect - 000813_$M.yaml" (EffectYaml $EffEnd 'DP_EndEffect' 'DP_EndEffect' 'End Safe Conduct' 'Self' 'Ends safe conduct and restores everyone to normal.')
 
 Put "Spells\DP_PassageSpell - 000820_$M.yaml" (SpellYaml $SpPassage 'DP_PassageSpell' 'Diplomatic Passage' $EffPassage 'TargetActor' 3000)
 Put "Spells\DP_DesignateSpell - 000821_$M.yaml" (SpellYaml $SpDesignate 'DP_DesignateSpell' 'Designate Delegate' $EffDesignate 'TargetActor' 3000)
 Put "Spells\DP_DelegationSpell - 000822_$M.yaml" (SpellYaml $SpDelegation 'DP_DelegationSpell' 'Delegation Safe Conduct' $EffDelegation 'Self' 0)
+Put "Spells\DP_RadiusSpell - 000824_$M.yaml" (SpellYaml $SpRadius 'DP_RadiusSpell' 'Diplomatic Radius' $EffRadius 'Self' 0)
 Put "Spells\DP_EndSpell - 000823_$M.yaml" (SpellYaml $SpEnd 'DP_EndSpell' 'End Safe Conduct' $EffEnd 'Self' 0)
 
 # ---- main quest: spells, roster, restore journal, load-game check -----------------------------------------
@@ -196,7 +240,10 @@ $mainProps = @(
     @('DelegateFaction', $DelegateFac), @('HostFaction', $HostFac),
     @('CWImperialFaction', $CWImperial), @('CWSonsFaction', $CWSons),
     @('DP_CalmDelegates', $GCalmDeleg), @('DP_CalmHosts', $GCalmHosts), @('DP_ScanRadius', $GRadius),
-    @('DP_MaxHours', $GMaxHours), @('DP_Debug', $GDebug)
+    @('DP_MaxHours', $GMaxHours), @('DP_Debug', $GDebug),
+    @('RadiusSpell', $SpRadius), @('ZoneQuest', $ZoneQuest), @('ZoneFaction', $ZoneFac),
+    @('DP_Whitelist', $Whitelist), @('DP_Blacklist', $Blacklist), @('DP_ZoneRadiusFeet', $GZoneFeet),
+    @('DP_CalmZone', $GCalmZone)
 ) | ForEach-Object { "    - MutagenObjectType: ScriptObjectProperty`n      Name: $($_[0])`n      Object: $($_[1])" }
 
 Put "Quests\DP_Quest - 000800_$M.yaml" @"
@@ -281,6 +328,51 @@ Priority: 10
 NextAliasID: $($DelegateSlots + $HostSlots)
 Aliases:
 $([string]::Join("`n", $sessAliases))
+"@
+
+# ---- zone quest: running == diplomatic radius on ----------------------------------------------------------
+$zoneAliasVm = New-Object System.Collections.Generic.List[string]
+$zoneAliases = New-Object System.Collections.Generic.List[string]
+for ($i = 0; $i -lt $ZoneSlots; $i++) {
+    $nm = 'Zone{0:D2}' -f $i
+    $zoneAliasVm.Add(@"
+  - Property:
+      Name: ''
+      Object: $ZoneQuest
+      Alias: $i
+    Scripts:
+    - Name: DP_ProtectedAlias
+      Properties:
+      - MutagenObjectType: ScriptObjectProperty
+        Name: Main
+        Object: $Quest
+"@)
+    $head = if ($i -eq 0) { "- Name: $nm" } else { "- ID: $i`n  Name: $nm" }
+    $zoneAliases.Add(@"
+$head
+  Flags:
+  - Optional
+  - AllowReserved
+  Factions:
+  - $ZoneFac
+  VoiceTypes: Null
+"@)
+}
+
+Put "Quests\DP_ZoneQuest - 000806_$M.yaml" @"
+FormKey: $ZoneQuest
+EditorID: DP_ZoneQuest
+VirtualMachineAdapter:
+  FileName: ''
+  Aliases:
+$([string]::Join("`n", $zoneAliasVm))
+Name:
+  TargetLanguage: English
+  Value: Diplomatic Passage - diplomatic radius
+Priority: 10
+NextAliasID: $ZoneSlots
+Aliases:
+$([string]::Join("`n", $zoneAliases))
 "@
 
 # ---- scan quest: started and stopped by the main script to list Imperial / Stormcloak people nearby ---------

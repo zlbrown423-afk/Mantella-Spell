@@ -32,7 +32,8 @@ VANILLA_NATIVES = {
     # Actor / ObjectReference
     "HasSpell", "AddSpell", "IsDead", "IsInFaction", "GetFactionReaction", "GetRelationshipRank",
     "SetRelationshipRank", "GetActorValue", "GetBaseActorValue", "SetActorValue", "StopCombat", "IsInCombat",
-    "GetCombatTarget", "GetDistance", "Is3DLoaded", "GetActorBase", "IsUnique",
+    "GetCombatTarget", "GetDistance", "Is3DLoaded", "GetActorBase", "IsUnique", "GetFactionRank",
+    "HasForm", "AddForm", "RemoveAddedForm", "GetSize", "GetAt",
     # Form / Global / Debug / Utility / Game / arrays
     "GetValue", "Notification", "Trace", "Wait", "GetCurrentGameTime", "GetPlayer", "Find",
     "RegisterForSingleUpdate", "UnregisterForUpdate",
@@ -184,6 +185,13 @@ def main(argv=None):
                 errors.append("DP_SessionQuest must have 20 Delegate and 40 Host aliases")
             if text.count("DP_ProtectedAlias") != 60:
                 errors.append("every DP_SessionQuest alias needs DP_ProtectedAlias")
+        zone = [f for f in os.listdir(quests) if f.startswith("DP_ZoneQuest")]
+        if zone:
+            text = open(os.path.join(quests, zone[0]), encoding="utf-8").read()
+            if len(re.findall(r"Name: Zone\d\d", text)) != 40 or text.count("DP_ProtectedAlias") != 40:
+                errors.append("DP_ZoneQuest must have 40 Zone aliases, each with DP_ProtectedAlias")
+        else:
+            errors.append("DP_ZoneQuest missing")
         if scan:
             text = open(os.path.join(quests, scan[0]), encoding="utf-8").read()
             if len(re.findall(r"Name: Scan\d\d", text)) != 40:
@@ -192,7 +200,7 @@ def main(argv=None):
         print(f"(plugin YAML not generated at {a.plugin_dir}; property checks skipped)")
 
     q = stripped["DP_QuestScript"]
-    for arr, size in (("Roster", 20), ("Delegates", 20), ("Hosts", 40), ("AggActor", 128), ("RelA", 128)):
+    for arr, size in (("Roster", 20), ("Delegates", 20), ("Hosts", 40), ("Zone", 40), ("AggActor", 128), ("RelA", 128)):
         m = re.search(rf"{arr}\s*=\s*new\s+\w+\[(\d+)\]", q)
         if not m or int(m.group(1)) != size:
             errors.append(f"DP_QuestScript: {arr} must be created with size {size}")
