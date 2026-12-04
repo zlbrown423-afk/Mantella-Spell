@@ -42,6 +42,8 @@ Float Property TickSeconds = 2.0 AutoReadOnly
 Actor[] Roster              ; the registered delegation (Designate Delegate)
 Actor[] Delegates           ; mirror of session aliases 0-19 (fast lookup; the aliases are the truth)
 Actor[] Hosts               ; mirror of session aliases 20-59
+Int[] DelegateSide          ; side of each delegate / host, worked out once when they are added
+Int[] HostSide
 Actor[] AggActor            ; journal: aggression changed by us
 Float[] AggValue            ;          original base aggression
 Actor[] RelA                ; journal: relationship rank changed by us
@@ -70,6 +72,12 @@ Function EnsureInit()
 	EndIf
 	If Hosts.Length != 40
 		Hosts = new Actor[40]
+	EndIf
+	If DelegateSide.Length != 20
+		DelegateSide = new Int[20]
+	EndIf
+	If HostSide.Length != 40
+		HostSide = new Int[40]
 	EndIf
 	If AggActor.Length != 128
 		AggActor = new Actor[128]
@@ -290,12 +298,15 @@ Function Diagnose()
 			Int j = 0
 			While j < 60
 				Actor o = None
+				Int sideO = 0
 				If j < 20
 					o = Delegates[j]
+					sideO = DelegateSide[j]
 				Else
 					o = Hosts[j - 20]
+					sideO = HostSide[j - 20]
 				EndIf
-				If o && o != d && SidesOppose(SideOf(d), SideOf(o))
+				If o && o != d && SidesOppose(DelegateSide[i], sideO)
 					Int toD = o.GetFactionReaction(d)
 					Int fromD = d.GetFactionReaction(o)
 					pairs += 1
@@ -304,7 +315,7 @@ Function Diagnose()
 					ElseIf toD >= 2 && fromD >= 2
 						friendly += 1
 					EndIf
-					Debug.Trace("[DiplomaticPassage] diagnose " + d + " (side " + SideOf(d) + ", aggression " + d.GetActorValue("Aggression") + ") <-> " + o + " (side " + SideOf(o) + ", aggression " + o.GetActorValue("Aggression") + "): them->delegate " + toD + ", delegate->them " + fromD + ", rank " + d.GetRelationshipRank(o))
+					Debug.Trace("[DiplomaticPassage] diagnose " + d + " (side " + DelegateSide[i] + ", aggression " + d.GetActorValue("Aggression") + ") <-> " + o + " (side " + sideO + ", aggression " + o.GetActorValue("Aggression") + "): them->delegate " + toD + ", delegate->them " + fromD + ", rank " + d.GetRelationshipRank(o))
 				EndIf
 				j += 1
 			EndWhile
@@ -492,11 +503,12 @@ Int Function ProtectInternal(Actor a)
 	EndIf
 	al.ForceRefTo(a)
 	Delegates[slot] = a
+	DelegateSide[slot] = SideOf(a)
 	If DP_CalmDelegates.GetValue() != 0.0
 		CalmActor(a)
 	EndIf
 	SoftenRelationships(a)
-	Log("protected " + a + " in slot " + slot + " (side " + SideOf(a) + ")")
+	Log("protected " + a + " in slot " + slot + " (side " + DelegateSide[slot] + ")")
 	Return 0
 EndFunction
 
@@ -512,6 +524,7 @@ Int Function AddHost(Actor c)
 	EndIf
 	al.ForceRefTo(c)
 	Hosts[slot] = c
+	HostSide[slot] = SideOf(c)
 	If DP_CalmHosts.GetValue() != 0.0
 		CalmActor(c)
 	EndIf
@@ -590,8 +603,10 @@ Function SyncMirrors()
 		EndIf
 		If i < 20
 			Delegates[i] = a
+			DelegateSide[i] = SideOf(a)
 		Else
 			Hosts[i - 20] = a
+			HostSide[i - 20] = SideOf(a)
 		EndIf
 		i += 1
 	EndWhile
@@ -619,19 +634,27 @@ Function CalmActor(Actor a)
 EndFunction
 
 ; A negative personal relationship (rival .. archnemesis) between two people on opposite sides is lifted to
-; acquaintance (0) for the session. Positive ones are never touched. Only pairs involving a delegate.
+; acquaintance (0) for the session. Positive ones are never touched. Only pairs involving a delegate, and only
+; between unique NPCs: generic guards and soldiers share one base record and have no personal relationships, and
+; skipping them keeps a 40-guard scan from costing hundreds of engine calls.
 Function SoftenRelationships(Actor a)
+	If !a.GetActorBase().IsUnique()
+		Return
+	EndIf
 	Bool aIsDelegate = Delegates.Find(a) >= 0
 	Int sideA = SideOf(a)
 	Int j = 0
 	While j < 60
 		Actor o = None
+		Int sideO = 0
 		If j < 20
 			o = Delegates[j]
+			sideO = DelegateSide[j]
 		Else
 			o = Hosts[j - 20]
+			sideO = HostSide[j - 20]
 		EndIf
-		If o && o != a && (aIsDelegate || j < 20) && SidesOppose(sideA, SideOf(o))
+		If o && o != a && (aIsDelegate || j < 20) && SidesOppose(sideA, sideO) && o.GetActorBase().IsUnique()
 			Int rank = a.GetRelationshipRank(o)
 			If rank < 0 && !RelJournaled(a, o)
 				Int slot = RelA.Find(None)

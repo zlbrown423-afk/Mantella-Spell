@@ -32,7 +32,7 @@ VANILLA_NATIVES = {
     # Actor / ObjectReference
     "HasSpell", "AddSpell", "IsDead", "IsInFaction", "GetFactionReaction", "GetRelationshipRank",
     "SetRelationshipRank", "GetActorValue", "GetBaseActorValue", "SetActorValue", "StopCombat", "IsInCombat",
-    "GetCombatTarget", "GetDistance", "Is3DLoaded",
+    "GetCombatTarget", "GetDistance", "Is3DLoaded", "GetActorBase", "IsUnique",
     # Form / Global / Debug / Utility / Game / arrays
     "GetValue", "Notification", "Trace", "Wait", "GetCurrentGameTime", "GetPlayer", "Find",
     "RegisterForSingleUpdate", "UnregisterForUpdate",
