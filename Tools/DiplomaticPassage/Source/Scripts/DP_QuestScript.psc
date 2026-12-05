@@ -5,9 +5,9 @@ Three groups, each held in quest aliases so the engine adds and removes the extr
 - Delegates (DP_SessionQuest aliases 0-19, DP_DelegateFaction): people the player placed under safe conduct
   (Diplomatic Passage, Designate Delegate + Delegation Safe Conduct).
 - Hosts (DP_SessionQuest aliases 20-59, DP_HostFaction): Imperial / Stormcloak people near the player while a
-  safe conduct runs. Friends of delegates only; hosts stay enemies of each other.
+  safe conduct runs. Allies of delegates only; hosts stay enemies of each other.
 - Zone (DP_ZoneQuest aliases 0-39, DP_ZoneFaction): Imperial / Stormcloak (and whitelisted) people inside the
-  diplomatic radius around the player (Diplomatic Radius). Friends of each other and of delegates; released
+  diplomatic radius around the player (Diplomatic Radius). Allies of each other and of delegates; released
   the moment they leave the radius.
 Nobody leaves or changes a vanilla faction. Extra, all journaled and restored:
 - Delegates set Unaggressive while protected (DP_CalmDelegates, default on); hosts / zone members only if

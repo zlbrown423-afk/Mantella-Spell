@@ -104,9 +104,10 @@ EditorID: DP_Blacklist
 
 # ---- factions -------------------------------------------------------------------------------------------
 # Added ONLY through the session quest's aliases, so the engine takes them away again when an alias is cleared
-# or the quest stops. They never replace a vanilla faction. Delegates are allies of each other (so Ulfric and
-# Tullius, both delegates, are allies) and friends of the counterpart (host) personnel near them. Hosts are
-# deliberately NOT allied with each other: an Imperial guard and an unregistered Stormcloak soldier stay enemies.
+# or the quest stops. They never replace a vanilla faction. Same pattern as vanilla CWScript.pacifyAliasForSurrender,
+# which adds a surrendering soldier to CWSurrenderTemporaryAllies (Ally of both CW factions) and leaves them in
+# CWSonsFactionNPC / CWImperialFactionNPC. Delegates are allies of each other, of hosts and of radius members.
+# Hosts are deliberately NOT allied with each other: an Imperial guard and an unregistered Stormcloak stay enemies.
 Put "Factions\DP_DelegateFaction - 000803_$M.yaml" @"
 FormKey: $DelegateFac
 EditorID: DP_DelegateFaction
@@ -117,16 +118,16 @@ Relations:
 - Target: $DelegateFac
   Reaction: Ally
 - Target: $HostFac
-  Reaction: Friend
+  Reaction: Ally
 - Target: $ZoneFac
-  Reaction: Friend
+  Reaction: Ally
 Flags:
 - HiddenFromPC
 CrimeValues:
   StealMult: 1
 "@
 
-# Everyone inside the diplomatic radius: friends of each other and of delegates, nothing else. Members of the
+# Everyone inside the diplomatic radius: allies of each other and of delegates, nothing else. Members of the
 # zone keep fighting creatures, bandits and anyone outside the zone exactly as before.
 Put "Factions\DP_ZoneFaction - 000805_$M.yaml" @"
 FormKey: $ZoneFac
@@ -136,9 +137,9 @@ Name:
   Value: Diplomatic radius
 Relations:
 - Target: $DelegateFac
-  Reaction: Friend
+  Reaction: Ally
 - Target: $ZoneFac
-  Reaction: Friend
+  Reaction: Ally
 Flags:
 - HiddenFromPC
 CrimeValues:
@@ -153,7 +154,7 @@ Name:
   Value: Diplomatic hosts
 Relations:
 - Target: $DelegateFac
-  Reaction: Friend
+  Reaction: Ally
 Flags:
 - HiddenFromPC
 CrimeValues:

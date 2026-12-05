@@ -51,28 +51,34 @@ Debug logging (Papyrus log, `Documents\My Games\Skyrim VR\Logs\Script\Papyrus.0.
 `zone: original behaviour restored`, `restored ... aggression`, and `RESTORATION FAILURE ...` if a value did
 not come back. `set DP_Debug to 1` also shows a short on-screen count as people enter.
 
-## How the hostility works (what was checked)
+## How the hostility works (checked on the play PC, 2026-12-05)
 
-Read-only investigation before building, from the UESP record tables of `Skyrim.esm` and the vanilla
-`CWScript` source:
+Read-only check of `Skyrim.esm` and all 44 active plugins with `Tools/inspect_hostility.py`, plus a search of the
+14,301 vanilla script sources:
 
-* `CWImperialFaction` (0002BF9A) and `CWSonsFaction` (0002BF9B) are **not** enemies of each other in the
-  records. Each only lists itself, its civilian allies faction and `CWSurrenderTemporaryAllies` (Ally).
-  Solitude guards are members of `CWImperialFaction` (and `CrimeFactionImperial`).
-* The hostility comes from the separate soldier factions `CWImperialFactionNPC` / `CWSonsFactionNPC`.
-  `CWScript.getFaction(..., ReturnNPCFaction = true)` documents them as "the NPC faction that makes them
-  hostile to members of the opposite NPC faction". Imperial soldiers carry both `CWImperialFaction` and
-  `CWImperialFactionNPC`.
-* It is a faction combat reaction, not crime (Ulfric has no bounty; NPCs cannot carry one) and not the player's
-  relationship with Ulfric. Guards and soldiers are *Aggressive*, and per the Creation Kit "Enemy actors are
-  attacked on sight by Aggressive, Very Aggressive and Frenzied actors".
-* Vanilla already solves the same problem the same way: surrendering soldiers are put into
-  `CWSurrenderTemporaryAllies`, a faction that is an Ally of both sides, instead of being taken out of their own
-  faction.
-* The exact membership of the `...NPC` factions for Ulfric, Galmar, Tullius and the Solitude guard bases, any
-  `Relationship` records between the leaders, and any later plugin in your load order that overrides these
-  records are read from your own files by `Tools/inspect_hostility.py` (see "Record check" below). Its report is
-  added to this README when run.
+* **The cause is one faction pair.** The only Imperial-vs-Stormcloak Enemy relation in the game is
+  `CWImperialFactionNPC` (01C9FC) <-> `CWSonsFactionNPC` (01C9FD). `CWImperialFaction` (02BF9A) and
+  `CWSonsFaction` (02BF9B), the factions dialogue and quests check, are **not** enemies of each other.
+  `CWMissionScript` says it outright: "The xxxFactionNPCs are hostile to each other, often you may create
+  soldiers who are not in the NPC faction so they don't aggro on each other".
+* **Who is in them.** Ulfric (01414D) and Galmar (014128) are in `CWSonsFactionNPC`; Tullius (01327E) and Rikke
+  (0132A1) in `CWImperialFactionNPC`. Every Solitude / Haafingar guard base (29 records, e.g.
+  `GuardSolitudeImperialDay` 02E1F0) is in `CWImperialFactionNPC` plus `CWImperialFaction`, `IsGuardFaction`,
+  `GuardFactionSolitude` and the Haafingar/Imperial crime factions. Elisif is in no civil-war faction.
+* **Why they attack on sight.** The leaders are Aggressive/Foolhardy; guards take their aggression from the
+  `LvlGuardImperial` / `LvlGuardSons` templates. Per the Creation Kit, Aggressive actors attack Enemy actors on
+  sight. It is not crime (no bounty is involved) and not the player's relationship with Ulfric.
+* **Personal grudges exist too.** `Relationship` records: Ulfric <-> Tullius **Foe**, Ulfric <-> Elisif Foe,
+  Ulfric <-> Elenwen Foe (Ulfric <-> Galmar Ally, Tullius <-> Rikke Ally). The mod lifts a Foe to neutral while
+  both are protected and puts it back afterwards.
+* **No load-order surprises.** None of your 44 plugins overrides any of these factions or NPCs (only HearthFires
+  touches two shop factions and SimpleStart touches Ralof).
+* **Vanilla does the same thing this mod does.** `CWScript.pacifyAliasForSurrender` adds a surrendering soldier
+  to `CWSurrenderTemporaryAllies` (Ally of both CW factions), stops combat, and leaves them in their `...NPC`
+  faction; the sieges remove the faction again at the end. The civil-war finale is the only place vanilla
+  removes someone from the `...NPC` factions (the defeated leader). `MQ302` (the peace council) only changes
+  `MQ302CouncilFaction` toward the player. So this mod uses the surrender pattern: temporary **Ally** factions
+  added through quest aliases, no removal, no `SetEnemy`/`SetAlly` on vanilla factions.
 
 ## What the mod does
 
@@ -80,7 +86,7 @@ All of it is actor-specific and undone when safe conduct ends:
 
 1. **Alias factions (main mechanism).** Delegates are put into a quest alias that adds `DP_DelegateFaction`;
    Imperial and Stormcloak people near you are put into aliases that add `DP_HostFaction`. Delegates are allies
-   of each other and friends of hosts. Hosts are **not** friends of each other, so an unregistered Stormcloak
+   of each other and of hosts (the same Ally pattern as vanilla's surrender faction). Hosts are **not** friends of each other, so an unregistered Stormcloak
    soldier and an Imperial guard still fight. The engine itself removes alias factions when an alias is cleared
    or the quest stops, so this part cannot be left behind.
 2. **Delegates don't start fights.** While protected a delegate's Aggression is set to Unaggressive (they still

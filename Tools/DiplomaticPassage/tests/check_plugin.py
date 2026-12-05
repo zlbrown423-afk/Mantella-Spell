@@ -3,8 +3,8 @@
 Needs `pwsh` and `spriggit` on PATH (on the play PC: run after build.ps1 and pass --esp Build\\DiplomaticPassage.esp).
 Checks what the game will actually read:
 * master list is Skyrim.esm only; 3 FACT, 4 QUST, 5 MGEF, 5 SPEL, 7 GLOB, 2 FLST, no vanilla record overridden;
-* faction relations: delegate<->delegate Ally, delegate<->host Friend, delegate<->zone Friend, zone<->zone
-  Friend, host<->host none, host<->zone none;
+* faction relations: delegate<->delegate Ally, delegate<->host Ally, delegate<->zone Ally, zone<->zone
+  Ally (as vanilla CWSurrenderTemporaryAllies), host<->host none, host<->zone none;
 * DP_ZoneQuest: 40 aliases with DP_ZoneFaction + DP_ProtectedAlias;
 * DP_SessionQuest: 60 aliases, the first 20 carry DP_DelegateFaction, the other 40 DP_HostFaction (ALFC),
   and every alias has the DP_ProtectedAlias script in the quest's VMAD;
@@ -87,11 +87,11 @@ def main(argv=None):
             return rel
 
         dele, host, zonef = fid("DP_DelegateFaction"), fid("DP_HostFaction"), fid("DP_ZoneFaction")
-        if relations("DP_ZoneFaction") != {dele: "Friend", zonef: "Friend"}:
+        if relations("DP_ZoneFaction") != {dele: "Ally", zonef: "Ally"}:
             errors.append(f"DP_ZoneFaction relations wrong: {relations('DP_ZoneFaction')}")
-        if relations("DP_DelegateFaction") != {dele: "Ally", host: "Friend", zonef: "Friend"}:
+        if relations("DP_DelegateFaction") != {dele: "Ally", host: "Ally", zonef: "Ally"}:
             errors.append(f"DP_DelegateFaction relations wrong: {relations('DP_DelegateFaction')}")
-        if relations("DP_HostFaction") != {dele: "Friend"}:
+        if relations("DP_HostFaction") != {dele: "Ally"}:
             errors.append(f"DP_HostFaction relations wrong (hosts must not ally each other): "
                           f"{relations('DP_HostFaction')}")
 
