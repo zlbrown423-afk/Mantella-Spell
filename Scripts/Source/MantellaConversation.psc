@@ -238,6 +238,8 @@ event OnHttpReplyReceived(int typedDictionaryHandle)
         None
     ElseIf replyType == "mantella_lw_diary" ; LIVINGWORLD PATCH: diary pages (LWDiary.esp); not part of any conversation
         LivingWorldDiaryPages(typedDictionaryHandle)
+    ElseIf replyType == "mantella_lw_gov_ledger_pages" ; LIVINGWORLD PATCH: Court Ledger pages; LWStewardLedger.esp reads them itself
+        None
     ElseIf (replyType != "error")
         ContinueConversation(replyType, typedDictionaryHandle)        
     Else
@@ -327,6 +329,7 @@ function ContinueConversation(string nextAction, int handle)
             repository.LivingWorldGuardNamesAdd(SKSE_HTTP.getIntArray(handle, "mantella_lw_guard_name_ids"), SKSE_HTTP.getStringArray(handle, "mantella_lw_guard_names"), self)
         endif
         LivingWorldDiaryKeepers(handle) ; LIVINGWORLD PATCH: participants who keep a diary (LWDiary.esp)
+        LivingWorldGovPost(handle) ; LIVINGWORLD PATCH: the player's post at court (LWStewardLedger.esp)
         repository.LivingWorldWatchWalkAway() ; LIVINGWORLD PATCH: walking away ends the conversation
         ;Debug.Notification("Conversation started.")
         RequestContinueConversation()
@@ -518,6 +521,9 @@ function ProcessNpcSpeak(int handle)
     endif
     if(SKSE_HTTP.hasKey(handle, "mantella_lw_duty_hud_task")) ; LIVINGWORLD PATCH: guard careers, the duty in hand as a journal objective (LWGuardDuty.esp)
         LivingWorldGuardDuty(handle)
+    endif
+    if(SKSE_HTTP.hasKey(handle, "mantella_lw_gov_give_ledger")) ; LIVINGWORLD PATCH: the player accepted the post of Clerk of the Court (LWStewardLedger.esp)
+        LivingWorldGovEvent("LivingWorld_GovLedgerGiven", "", 0)
     endif
     if(SKSE_HTTP.hasKey(handle, "mantella_lw_guard_bed_id")) ; LIVINGWORLD PATCH: guard careers, the barracks bunk
         repository.LivingWorldGuardBed(SKSE_HTTP.getInt(handle, "mantella_lw_guard_bed_id"), SKSE_HTTP.getString(handle, "mantella_lw_guard_bed_plugin", "Skyrim.esm"), SKSE_HTTP.getBool(handle, "mantella_lw_guard_bed_own"))
@@ -1118,6 +1124,34 @@ function LivingWorldDiaryKeepers(int handle)
         endIf
         i += 1
     endWhile
+endFunction
+
+; The Steward's Desk (MantellaExtension livingworld/governance). The Court Ledger, the "Court Business" power and
+; the journal objective are LWStewardLedger.esp's (Mantella-Spell Tools/LWStewardLedger); this only passes the
+; server's word on. Without LWStewardLedger.esp nobody listens to these events and nothing happens.
+
+function LivingWorldGovPost(int handle)
+    if (!SKSE_HTTP.hasKey(handle, "mantella_lw_gov_post"))
+        return
+    endIf
+    LivingWorldGovEvent("LivingWorld_GovPost", SKSE_HTTP.getString(handle, "mantella_lw_gov_post", "none"), SKSE_HTTP.getInt(handle, "mantella_lw_gov_waiting", 0))
+endFunction
+
+function LivingWorldGovEvent(string eventName, string status, int waiting)
+    string worldId = PlayerRef.GetDisplayName() + repository.worldID
+    if (repository.LivingWorldWorldKey != "") ; the world the server named for this save (survives a rename)
+        worldId = repository.LivingWorldWorldKey
+    endif
+    int eventHandle = ModEvent.Create(eventName)
+    if (eventHandle)
+        if (eventName == "LivingWorld_GovPost")
+            ModEvent.PushString(eventHandle, status)
+            ModEvent.PushInt(eventHandle, waiting)
+        endIf
+        ModEvent.PushString(eventHandle, worldId)
+        ModEvent.PushInt(eventHandle, repository.HttpPort)
+        ModEvent.Send(eventHandle)
+    endIf
 endFunction
 
 ; The server's answer to LWDiary asking for a diary's pages. Mod events carry no arrays, so the pages go
