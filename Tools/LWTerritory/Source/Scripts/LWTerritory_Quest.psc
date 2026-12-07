@@ -66,6 +66,7 @@ Int[] SlotRank               ; 0 soldier, 1 commander
 Float LastReal
 Int Counter
 Bool Ready
+Bool HearsOrders        ; registered for LivingWorld_TerritoryDo (0.4.0: a save from 0.3.0 or older registers on its first poll)
 
 Event OnInit()
 	If IsRunning()
@@ -77,6 +78,8 @@ EndEvent
 
 Function Listen()
 	RegisterForModEvent("LWTerritory_Patrol", "OnPatrol")
+	RegisterForModEvent("LivingWorld_TerritoryDo", "OnTerritoryDo")   ; "debug territory ..." said in a Mantella conversation
+	HearsOrders = True
 	LastReal = Utility.GetCurrentRealTime()
 EndFunction
 
@@ -137,7 +140,7 @@ Event OnUpdate()
 	If !Ready
 		Setup()
 	EndIf
-	If Utility.GetCurrentRealTime() < LastReal   ; a save was loaded: mod events are not kept in it
+	If Utility.GetCurrentRealTime() < LastReal || !HearsOrders   ; a save was loaded: mod events are not kept in it
 		Listen()
 	EndIf
 	LastReal = Utility.GetCurrentRealTime()
@@ -940,8 +943,57 @@ Function Send(Int i, String via, Int newOwner, Int prev, Float cooldown, Bool wi
 EndFunction
 
 ; ============================================================================
-; Testing and cleanup (console: cqf LWTerritory_Quest <Function> <args>)
+; Testing and cleanup. Skyrim VR's console has no cqf, so: the power's Debug tools menu, or say in any Mantella
+; conversation "debug territory occupy halted stream" / "debug territory clear <camp>" / "debug territory status" /
+; "debug territory reset". The server sends "verb|site index" (-1 = none named) as LivingWorld_TerritoryDo.
 ; ============================================================================
+Event OnTerritoryDo(String eventName, String order, Float numArg, Form sender)
+	DoOrder(order)
+EndEvent
+
+Function DoOrder(String order)
+	If !Ready
+		Setup()
+	EndIf
+	String verb = order
+	Int i = -1
+	Int bar = StringUtil.Find(order, "|")
+	If bar >= 0
+		verb = StringUtil.Substring(order, 0, bar)
+		i = StringUtil.Substring(order, bar + 1) as Int
+	EndIf
+	If i < 0 || i >= SITES
+		i = SiteHere(Game.GetPlayer())
+	EndIf
+	If verb == "status"
+		DebugStatus()
+	ElseIf verb == "reset"
+		DebugReset()
+	ElseIf verb == "occupy"
+		If i < 0
+			i = 0   ; nothing named and not at a camp: Halted Stream Camp
+		EndIf
+		If Owner[i] == OWN_WARDENS
+			Debug.Notification("The Plains Wardens hold " + Names[i] + ". Stand down first.")
+		ElseIf Owner[i] == OWN_THALMOR
+			Debug.Notification("The Thalmor already hold " + Names[i] + ".")
+		Else
+			DebugSetOwner(i, OWN_THALMOR)
+			NextReinforce[i] = Utility.GetCurrentGameTime() + 1.0 + ReinforceEveryDays
+			Debug.Notification("The Thalmor take " + Names[i] + " (test).")
+		EndIf
+	ElseIf verb == "clear"
+		If i < 0
+			Debug.Notification("Name a camp, or stand at one.")
+		ElseIf Owner[i] == OWN_NONE
+			Debug.Notification(Names[i] + " is already empty.")
+		Else
+			DebugSetOwner(i, OWN_NONE)
+			Debug.Notification(Names[i] + " is cleared and cooling down (test).")
+		EndIf
+	EndIf
+EndFunction
+
 Function DebugStatus()
 	Debug.MessageBox("Territory" + CampLines())
 EndFunction

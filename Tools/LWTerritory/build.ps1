@@ -5,7 +5,7 @@ $here     = $PSScriptRoot
 $spriggit = 'D:\ModdingTools\Spriggit\Spriggit.CLI.exe'
 $compiler = 'C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Edition\Papyrus Compiler\PapyrusCompiler.exe'
 $vanilla  = 'D:\ModdingTools\VanillaScripts\Source\Scripts'
-$version  = '0.3.0'
+$version  = '0.4.0'
 # ModEvent (SKSE) is needed; take SKSE's sources from the game's Data folder when the vanilla set lacks them
 $skse     = 'D:\SteamLibrary\steamapps\common\SkyrimVR\Data\Scripts\Source'
 $importList = @((Join-Path $here 'Source\Scripts'))

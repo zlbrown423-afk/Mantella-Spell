@@ -27,7 +27,13 @@ Site vias: occupied, reinforced, cleared, withdrawn, established, contested, aba
 recall, dead, transfer.
 
 ## Testing
-The power's menu has **Debug tools** (show every camp, occupy this camp now, drive the Thalmor out, reset all camps). Skyrim's console here has no `cqf`; these replace it.
+Skyrim VR's console has no `cqf`, so there are two ways in:
+* **Say it** in any Mantella conversation (0.4.0, needs the server with `MANTELLA_LW_TERRITORY=1`; the NPC does not
+  hear it): `debug territory occupy halted stream` (any camp name; none named = the camp you stand in, else Halted
+  Stream), `debug territory clear <camp>`, `debug territory status`, `debug territory reset`. The server sends
+  `verb|site index` with the NPC's next line; `MantellaConversation` passes it on as mod event
+  `LivingWorld_TerritoryDo`, which this quest handles (`DoOrder`). The plugin record is unchanged from 0.3.0.
+* The power's menu has **Debug tools** (show every camp, occupy this camp now, drive the Thalmor out, reset all camps).
 
 Old console notes (do not work without `cqf`):
 `cqf LWTerritory_Quest DebugStatus` | `DebugSetOwner <site 0-7> <0 none, 2 thalmor, 3 wardens>` |

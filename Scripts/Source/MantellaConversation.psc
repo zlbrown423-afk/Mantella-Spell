@@ -548,6 +548,14 @@ function ProcessNpcSpeak(int handle)
             lwCd += 1
         endWhile
     endif
+    if(SKSE_HTTP.hasKey(handle, "mantella_lw_territory_do")) ; LIVINGWORLD PATCH: "debug territory occupy <camp>" etc. (LWTerritory.esp 0.4.0+ listens)
+        string[] lwTerritoryDo = SKSE_HTTP.getStringArray(handle, "mantella_lw_territory_do")
+        int lwTd = 0
+        while (lwTd < lwTerritoryDo.Length)
+            SendModEvent("LivingWorld_TerritoryDo", lwTerritoryDo[lwTd], 0.0)
+            lwTd += 1
+        endWhile
+    endif
     if(SKSE_HTTP.hasKey(handle, "mantella_lw_cavalry_order")) ; LIVINGWORLD PATCH: cavalry orders by voice (WhiterunCavalryTraining.esp 0.7.0+)
         repository.LwCavalryOrder(SKSE_HTTP.getInt(handle, "mantella_lw_cavalry_order", 0))
     endif
