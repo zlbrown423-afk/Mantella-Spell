@@ -412,6 +412,7 @@ function LivingWorldRegisterPerception()
     RegisterForModEvent("LivingWorld_WalkAway", "OnLivingWorldWalkAway")       ; end a conversation the player left
     RegisterForModEvent("MantellaLivingWorld_StayOne", "OnLwStayOne")           ; walk a talker back (bards, schedules)
     RegisterForModEvent("LivingWorld_Territory", "OnLivingWorldTerritory")     ; LWTerritory plugin: camp owners and garrisons
+    RegisterForModEvent("LivingWorld_Company", "OnLivingWorldCompany")         ; PlainsWardensCompany plugin: the First Ten
     LivingWorldWatchWalkAway() ; a conversation running across a save load is watched again
     if (SKSE.GetPluginVersion("HIGGS") > 0)
         HiggsVR.RegisterForGrabEvent(self)
@@ -864,6 +865,25 @@ Event OnLivingWorldTerritory(string eventName, string strArg, float numArg, Form
     Actor soldier = sender as Actor
     if (soldier)
         rec += "|npc=" + LivingWorldActorField(soldier)
+    endIf
+    if (numArg > 0.5)
+        rec += LivingWorldWitnesses(PlayerRef, None)
+    endIf
+    LivingWorldQueue(rec)
+EndEvent
+
+; LIVINGWORLD PATCH: the Whiterun Company (PlainsWardensCompany.esp, "The First Ten"). The plugin owns the quest,
+; the soldiers and the commission; this only carries each step to the server (MantellaExtension livingworld/company).
+; strArg is the record body ("via=ring|ring=silver"), numArg 1 adds the people near the player as witnesses, and
+; sender is the person the step is about (the smith, a soldier, Idolaf), sent as "npc=".
+Event OnLivingWorldCompany(string eventName, string strArg, float numArg, Form sender)
+    if (strArg == "")
+        return
+    endIf
+    string rec = LivingWorldHeader("company") + "|" + strArg
+    Actor who = sender as Actor
+    if (who)
+        rec += "|npc=" + LivingWorldActorField(who)
     endIf
     if (numArg > 0.5)
         rec += LivingWorldWitnesses(PlayerRef, None)

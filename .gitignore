@@ -26,3 +26,9 @@ Tools/LWStewardLedger/Dist/
 Tools/LWStewardLedger/Scripts/
 Tools/LWStewardLedger/Plugin/
 Tools/LWStewardLedger/vanilla.json
+
+# PlainsWardensCompany generated output
+Tools/PlainsWardensCompany/Plugin/
+Tools/PlainsWardensCompany/Build/
+Tools/PlainsWardensCompany/Dist/
+Tools/PlainsWardensCompany/Scripts/

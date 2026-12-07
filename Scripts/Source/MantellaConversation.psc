@@ -540,6 +540,14 @@ function ProcessNpcSpeak(int handle)
     if(SKSE_HTTP.hasKey(handle, "mantella_lw_side_job_do")) ; LIVINGWORLD PATCH: side jobs, goods and coin into her pack (no crime gold)
         repository.LwSideJobs(SKSE_HTTP.getStringArray(handle, "mantella_lw_side_job_do"))
     endif
+    if(SKSE_HTTP.hasKey(handle, "mantella_lw_company_do")) ; LIVINGWORLD PATCH: the First Ten, steps asked for in words (PlainsWardensCompany.esp listens)
+        string[] lwCompanyDo = SKSE_HTTP.getStringArray(handle, "mantella_lw_company_do")
+        int lwCd = 0
+        while (lwCd < lwCompanyDo.Length)
+            SendModEvent("LivingWorld_CompanyDo", lwCompanyDo[lwCd], 0.0)
+            lwCd += 1
+        endWhile
+    endif
     if(SKSE_HTTP.hasKey(handle, "mantella_lw_cavalry_order")) ; LIVINGWORLD PATCH: cavalry orders by voice (WhiterunCavalryTraining.esp 0.7.0+)
         repository.LwCavalryOrder(SKSE_HTTP.getInt(handle, "mantella_lw_cavalry_order", 0))
     endif
