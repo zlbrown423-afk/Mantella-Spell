@@ -257,6 +257,9 @@ function ContinueConversation(string nextAction, int handle)
         if(SKSE_HTTP.hasKey(handle,mConsts.KEY_STARTCONVERSATION_USENARRATOR))
             _useNarrator = SKSE_HTTP.getBool(handle, mConsts.KEY_STARTCONVERSATION_USENARRATOR, false)
         endif
+        if(SKSE_HTTP.hasKey(handle, "mantella_lw_wardens_shifts")) ; LIVINGWORLD PATCH: Plains Wardens detachments, who stands where (LWRiftenWatch.esp)
+            LivingWorldWardens(handle)
+        endif
         if(SKSE_HTTP.hasKey(handle, "mantella_lw_world_key")) ; LIVINGWORLD PATCH: remember the world in the save, so a rename keeps the memories
             repository.LivingWorldWorldKey = SKSE_HTTP.getString(handle, "mantella_lw_world_key", repository.LivingWorldWorldKey)
         endif
@@ -1179,6 +1182,38 @@ function LivingWorldDiaryPages(int handle)
     if (eventHandle)
         ModEvent.PushString(eventHandle, SKSE_HTTP.getString(handle, "mantella_lw_diary_title", "Diary"))
         ModEvent.PushString(eventHandle, joined)
+        ModEvent.Send(eventHandle)
+    endIf
+endFunction
+
+; LIVINGWORLD PATCH: Plains Wardens detachments. Each Warden the plugin provides, "<plugin>|<ref id>|<post>|<start>|<end>"
+; (empty post = not posted), and the post keys in order, passed to LWRiftenWatch.esp as one mod event. Without that
+; plugin nobody listens. Joined with ";" because a mod event carries no string arrays.
+function LivingWorldWardens(int handle)
+    string[] rows = SKSE_HTTP.getStringArray(handle, "mantella_lw_wardens_shifts")
+    string[] posts = SKSE_HTTP.getStringArray(handle, "mantella_lw_wardens_posts")
+    string joined = ""
+    int i = 0
+    while (rows && i < rows.Length)
+        if (i > 0)
+            joined += ";"
+        endIf
+        joined += rows[i]
+        i += 1
+    endWhile
+    string postList = ""
+    i = 0
+    while (posts && i < posts.Length)
+        if (i > 0)
+            postList += ";"
+        endIf
+        postList += posts[i]
+        i += 1
+    endWhile
+    int eventHandle = ModEvent.Create("LivingWorld_WardensShifts")
+    if (eventHandle)
+        ModEvent.PushString(eventHandle, joined)
+        ModEvent.PushString(eventHandle, postList)
         ModEvent.Send(eventHandle)
     endIf
 endFunction
