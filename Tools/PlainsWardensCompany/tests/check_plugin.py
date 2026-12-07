@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, "Source", "Scripts")
 PLUGIN = os.path.join(ROOT, "Plugin")
-COMPANY_JSON = os.path.join(ROOT, "..", "..", "..", "mantellaextension", "livingworld", "company", "data", "company.json")
+COMPANY_JSON = os.environ.get("LWFT_COMPANY_JSON") or os.path.join(ROOT, "..", "..", "..", "mantellaextension", "livingworld", "company", "data", "company.json")
 
 errors: list[str] = []
 
@@ -167,6 +167,9 @@ for s in stages:
 if len(q["Aliases"]) != q["NextAliasID"]:
     fail("NextAliasID does not match the alias count")
 
+# Spriggit leaves enum fields at their default (0) out of the YAML it writes back: not a dropped key.
+DEFAULTS = {("TargetType", "Self"), ("PreferredSpeed", "Walk")}
+
 # 7. optional: after build.ps1 on the PC, every key we wrote must survive Spriggit's round trip
 if "--roundtrip" in sys.argv:
     back = {}
@@ -182,7 +185,7 @@ if "--roundtrip" in sys.argv:
             fail(f"round trip lost record {edid}")
             continue
         for key in doc:
-            if key not in got:
+            if key not in got and (key, doc[key]) not in DEFAULTS:
                 fail(f"round trip dropped {edid}.{key} (Spriggit ignored it: wrong key name?)")
         conf, conf_back = doc.get("Configuration") or {}, got.get("Configuration") or {}
         for key in conf:
