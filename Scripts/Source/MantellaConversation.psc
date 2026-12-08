@@ -49,6 +49,7 @@ bool _repeatingTimed = false ; LIVINGWORLD PATCH: the repeating message is on th
 float _repeatingDue = 0.0 ; LIVINGWORLD PATCH: real time it is next shown
 string[] _lwHeardLines ; LIVINGWORLD PATCH: raw speech recognition HUD, what the mic recognition heard (MANTELLA_LW_ASR_HUD)
 int _lwHeardLeft = 0 ; LIVINGWORLD PATCH: showings still to come
+Form[] _lwFollowKept ; LIVINGWORLD PATCH: followers this conversation exempted from "stop to talk" (see LwKeepFollowing)
 float _lwHeardGap = 4.0 ; LIVINGWORLD PATCH: seconds between showings
 float _lwHeardDue = 0.0 ; LIVINGWORLD PATCH: real time of the next showing
 
@@ -774,6 +775,7 @@ EndFunction
 
 Function CleanupConversation()
     int i = 0
+    Form[] lwLeaving = LwParticipantsSnapshot() ; LIVINGWORLD PATCH: re-evaluated below, once the stop packages are gone
     ClearParticipants()
     ClearRepeatingMessage()
     _ingameEvents = None
@@ -787,6 +789,8 @@ Function CleanupConversation()
     If (MantellaConversationParticipantsQuest.IsRunning())
         MantellaConversationParticipantsQuest.Stop()
     EndIf
+    LwReleaseAllFollowing() ; LIVINGWORLD PATCH: followers exempted for this talk go back to normal
+    LwEvaluateAll(lwLeaving) ; LIVINGWORLD PATCH: their own follow package (NFF, vanilla) takes over now, not at the next AI tick
     int handle = ModEvent.Create(EventInterface.EVENT_CONVERSATION_ENDED)
     if (handle)        
         ModEvent.Send(handle)
@@ -1344,6 +1348,7 @@ Function AddActors(Actor[] actorsToAdd)
         i += 1
     EndWhile
     If (actorsAdded.Length > 0)
+        LwKeepFollowing(actorsAdded) ; LIVINGWORLD PATCH: before the aliases fill, so a follower never gets the stop package
         CauseReassignmentOfParticipantAlias()
         BuildNpcsInConversationArray()
         SendActorAddedEvents(actorsAdded)
@@ -1366,6 +1371,7 @@ Function RemoveActors(Actor[] actorsToRemove)
             actorsRemoved[actorsRemoved.Length - 1] = actorInQuestion
             Participants.RemoveAddedForm(actorInQuestion)
             actorInQuestion.RemoveFromFaction(MantellaConversationParticipantsFaction)
+            LwReleaseFollowing(actorInQuestion) ; LIVINGWORLD PATCH
             Debug.Notification(actorInQuestion.GetDisplayName()+" left the conversation.")
         EndIf
         i += 1
@@ -1387,6 +1393,85 @@ Function ClearParticipants()
         i += 1
     EndWhile
     Participants.Revert()
+EndFunction
+
+; LIVINGWORLD PATCH: followers keep following while they talk (2026-12-08, Adrianne with NFF).
+; The participant aliases of MantellaConversationParticipantsQuest (priority 90) carry two packages:
+; MantellaFollowerConversationParticipantPackage (follow the player) for actors in giafac_Following,
+; CurrentFollowerFaction or with MantellaSuperFollower, and MantellaNonFollowerConversationParticipantPackage
+; ("stop to talk") for everyone else not in giafac_AllowFollower. A framework follower (NFF and the like) that
+; is a player teammate but in none of those got the stop package, which outranks the framework's own follow
+; package: she stood still the moment the conversation started. The stop package is listed first on every alias,
+; and it does not exclude giafac_Following, so a follower made by Mantella's own Follow action stopped too. giafac_AllowFollower is used by nothing else
+; in Mantella, so a teammate is put in it for the length of the conversation (and only one who was not in it
+; already is taken out again), and neither Mantella package applies to her: her own follow package keeps running.
+Function LwKeepFollowing(Form[] added)
+    Faction allow = repository.giafac_AllowFollower
+    if (!allow)
+        return
+    endIf
+    if (!_lwFollowKept)
+        _lwFollowKept = Utility.CreateFormArray(0)
+    endIf
+    int i = 0
+    While (i < added.Length)
+        Actor a = added[i] as Actor
+        if (a && a != PlayerRef && repository.LwOutfitFollows(a) && !a.IsInFaction(allow) && _lwFollowKept.Find(a) < 0) ; teammate, or Mantella's own Follow action
+            a.AddToFaction(allow)
+            _lwFollowKept = Utility.ResizeFormArray(_lwFollowKept, _lwFollowKept.Length + 1)
+            _lwFollowKept[_lwFollowKept.Length - 1] = a
+        endIf
+        i += 1
+    EndWhile
+EndFunction
+
+Function LwReleaseFollowing(Actor a)
+    if (!_lwFollowKept || !a)
+        return
+    endIf
+    int pos = _lwFollowKept.Find(a)
+    if (pos >= 0)
+        a.RemoveFromFaction(repository.giafac_AllowFollower)
+        _lwFollowKept[pos] = None
+        a.EvaluatePackage()
+    endIf
+EndFunction
+
+Function LwReleaseAllFollowing()
+    if (!_lwFollowKept)
+        return
+    endIf
+    int i = 0
+    While (i < _lwFollowKept.Length)
+        Actor a = _lwFollowKept[i] as Actor
+        if (a)
+            a.RemoveFromFaction(repository.giafac_AllowFollower)
+        endIf
+        i += 1
+    EndWhile
+    _lwFollowKept = None
+EndFunction
+
+Form[] Function LwParticipantsSnapshot()
+    int n = Participants.GetSize()
+    Form[] out = Utility.CreateFormArray(n)
+    int i = 0
+    While (i < n)
+        out[i] = Participants.GetAt(i)
+        i += 1
+    EndWhile
+    return out
+EndFunction
+
+Function LwEvaluateAll(Form[] actors)
+    int i = 0
+    While (i < actors.Length)
+        Actor a = actors[i] as Actor
+        if (a && a != PlayerRef && !a.IsDead())
+            a.EvaluatePackage()
+        endIf
+        i += 1
+    EndWhile
 EndFunction
 
 bool Function ContainsActor(Actor[] arrayToCheck, Actor actorCheckFor)
