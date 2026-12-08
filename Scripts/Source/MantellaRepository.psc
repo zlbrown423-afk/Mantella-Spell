@@ -5747,6 +5747,7 @@ function LwRegisterArousalAndEyes()
     RegisterForModEvent("LivingWorld_EyesCovered", "OnLwEyesCovered")
     RegisterForModEvent("LivingWorld_ArousalStep", "OnLwArousalStep") ; the Arousal power (Spell Wheel friendly)
     RegisterForModEvent("LivingWorld_ToneSet", "OnLwToneSet") ; the tone wheel powers (LWToneWheel.esp)
+    RegisterForModEvent("LivingWorld_RadiantToggle", "OnLwRadiantToggle") ; the "Radiant Chatter" power (LWRadiantToggle.esp)
     _lwArousalKeyBound = 0   ; register the key again on every load: a saved "already bound" must not skip it
     LwSetArousalKey(LwArousalKey)
     _lwErect = -10        ; animation graphs start over on a load
@@ -5785,6 +5786,31 @@ Event OnLwArousalStep(string eventName, string strArg, float numArg, Form sender
     _lwArousalWatch += 1
     SendModEvent("LivingWorld_ArousalFade", "", _lwArousalWatch as float)
 EndEvent
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; LIVINGWORLD PATCH: radiant chatter toggle                                                          ;
+; The "Radiant Chatter" lesser power (LWRadiantToggle.esp) flips Mantella's own Radiant Dialogue     ;
+; switch (the same one as the MCM toggle and the radiant hotkey), so nearby NPCs stop or start        ;
+; talking among themselves. Switching it off also ends a radiant talk already under way (one the     ;
+; player is not part of); a conversation with the player is never touched. The switch is saved with  ;
+; the game like the MCM setting.                                                                     ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+Event OnLwRadiantToggle(string eventName, string strArg, float numArg, Form sender)
+    LwToggleRadiant()
+EndEvent
+
+function LwToggleRadiant()
+    radiantEnabled = !radiantEnabled
+    if radiantEnabled
+        Debug.Notification("Radiant chatter ON: nearby NPCs will talk among themselves.")
+        return
+    endIf
+    Debug.Notification("Radiant chatter OFF: nearby NPCs stay quiet.")
+    MantellaConversation conv = Quest.GetQuest("MantellaConversation") as MantellaConversation
+    if conv && conv.IsRunning() && !conv.IsPlayerInConversation()
+        conv.EndConversation()
+    endIf
+endFunction
 
 ; The tone wheel (LWToneWheel.esp): a "Tone: ..." lesser power names the tone the player means for the lines
 ; they speak next. The server compares it with how the voice actually sounds. Sent on its own request, which the
