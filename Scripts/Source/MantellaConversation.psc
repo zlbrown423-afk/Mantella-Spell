@@ -204,6 +204,25 @@ Function RemoveActorsFromConversation(Actor[] actorsToRemove)
     RemoveActors(actorsToRemove)  
 EndFunction
 
+; LIVINGWORLD PATCH: social scenes (MANTELLA_LW_SOCIAL). The player said "I'll leave you two to talk" and the
+; NPCs have answered: take the player out so the NPCs carry on among themselves (Mantella's radiant mode, each
+; speaker's line made by the server). Casting Mantella on one of them again brings the player back in.
+bool Function LivingWorldSceneStepBack()
+    if (!IsPlayerInConversation() || Participants.GetSize() < 3)
+        return false
+    endIf
+    Actor[] leaving = new Actor[1]
+    leaving[0] = PlayerRef
+    RemoveActors(leaving)
+    if (!IsRunning() || IsPlayerInConversation())
+        return false
+    endIf
+    ClearRepeatingMessage()
+    repository.LwConvSet(repository.LW_CONV_SPEAKING)
+    RequestContinueConversation()
+    return true
+EndFunction
+
 Function SetIsTalking(bool isTalking)
     _isTalking = isTalking
 EndFunction
@@ -347,6 +366,9 @@ function ContinueConversation(string nextAction, int handle)
         ProcessNpcSpeak(npcTalkHandle)
         RequestContinueConversation()
     elseIf(nextAction == mConsts.KEY_REPLYTYPE_PLAYERTALK)
+        if (SKSE_HTTP.getBool(handle, "mantella_lw_scene_step_back", false) && LivingWorldSceneStepBack()) ; LIVINGWORLD PATCH: social scenes
+            return
+        endIf
         _does_accept_player_input = True
         repository.LwConvSet(repository.LW_CONV_LISTENING) ; LIVINGWORLD PATCH: conversation states
         If (repository.microphoneEnabled && !repository.useHotkeyToStartMic)
