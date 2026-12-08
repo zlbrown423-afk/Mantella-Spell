@@ -330,6 +330,7 @@ function ContinueConversation(string nextAction, int handle)
         endif
         LivingWorldDiaryKeepers(handle) ; LIVINGWORLD PATCH: participants who keep a diary (LWDiary.esp)
         LivingWorldGovPost(handle) ; LIVINGWORLD PATCH: the player's post at court (LWStewardLedger.esp)
+        LivingWorldCourierHello(handle) ; LIVINGWORLD PATCH: the courier network learns the world and port (LWCourier.esp)
         repository.LivingWorldWatchWalkAway() ; LIVINGWORLD PATCH: walking away ends the conversation
         ;Debug.Notification("Conversation started.")
         RequestContinueConversation()
@@ -1164,6 +1165,25 @@ function LivingWorldGovEvent(string eventName, string status, int waiting)
             ModEvent.PushString(eventHandle, status)
             ModEvent.PushInt(eventHandle, waiting)
         endIf
+        ModEvent.PushString(eventHandle, worldId)
+        ModEvent.PushInt(eventHandle, repository.HttpPort)
+        ModEvent.Send(eventHandle)
+    endIf
+endFunction
+
+; The courier network (MantellaExtension livingworld/courier). The Sealed Letter, the courier and the journal
+; objectives are LWCourier.esp's (Mantella-Spell Tools/LWCourier); this only tells it the world and the port, so it
+; can poll the server on its own. Without LWCourier.esp nobody listens and nothing happens.
+function LivingWorldCourierHello(int handle)
+    if (!SKSE_HTTP.hasKey(handle, "mantella_lw_courier_on"))
+        return
+    endIf
+    string worldId = PlayerRef.GetDisplayName() + repository.worldID
+    if (repository.LivingWorldWorldKey != "")
+        worldId = repository.LivingWorldWorldKey
+    endif
+    int eventHandle = ModEvent.Create("LivingWorld_CourierHello")
+    if (eventHandle)
         ModEvent.PushString(eventHandle, worldId)
         ModEvent.PushInt(eventHandle, repository.HttpPort)
         ModEvent.Send(eventHandle)
