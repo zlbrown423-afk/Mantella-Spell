@@ -1924,6 +1924,11 @@ int[] function BuildNearbyActorsContext()
             SKSE_HTTP.setString(actorHandle, "name", LivingWorldFog.RealName(nearbyActor)) ; LIVINGWORLD PATCH: fog
             float distanceInMeters = PlayerRef.GetDistance(nearbyActor) * toMeters
             SKSE_HTTP.setFloat(actorHandle, "distance", distanceInMeters)
+            ; LIVINGWORLD PATCH: senses. Can they see the player (walls, doors, floors block it), which way they face,
+            ; are they asleep: who can see or overhear the conversation (MantellaExtension perception/senses.py)
+            SKSE_HTTP.setBool(actorHandle, "los", nearbyActor.HasLOS(PlayerRef))
+            SKSE_HTTP.setFloat(actorHandle, "angle", Math.abs(nearbyActor.GetHeadingAngle(PlayerRef)))
+            SKSE_HTTP.setBool(actorHandle, "asleep", nearbyActor.GetSleepState() == 3)
             SKSE_HTTP.setBool(actorHandle, "follower", repository.LwOutfitFollows(nearbyActor) && !nearbyActor.IsChild()) ; LIVINGWORLD PATCH: party command, followers nearby
             nearbyActorHandles[handleIndex] = actorHandle
             handleIndex += 1

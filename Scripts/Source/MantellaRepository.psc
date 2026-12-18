@@ -1332,6 +1332,9 @@ string function LivingWorldWitnesses(Actor doer, Actor target)
                 if (target)
                     rankTarget = w.GetRelationshipRank(target) as string
                 endIf
+                ; LIVINGWORLD PATCH: senses. HasLOS ignores where an NPC faces, so send the facing angle and sleep too
+                ; ("1;37.5;0"); the server's sense gate (MantellaExtension perception/senses.py) judges them
+                los += ";" + Math.abs(w.GetHeadingAngle(center)) + ";" + ((w.GetSleepState() == 3) as int)
                 result += "|w=" + meters + "^" + los + "^" + w.GetRelationshipRank(doer) + "^" + rankTarget + "^" + LivingWorldActorField(w)
             endIf
         endIf
