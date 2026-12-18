@@ -234,6 +234,9 @@ Event OnPlayerLoadGame()
     ; LIVINGWORLD PATCH: tell the server about this load with the next conversation start, so NPCs
     ; forget whatever happened after this save
     repository.LivingWorldLoadNonce = Utility.RandomInt(1, 2000000000)
+    _lwInitLoadedAt = Utility.GetCurrentRealTime() ; LIVINGWORLD PATCH: companion initiative, quiet while the load settles
+    _lwInitLocAt = -1.0
+    repository.LwInitNextPoll = 0.0
     repository.LivingWorldLoadedGameDays = conversation.GameDaysPassed.GetValue() + 1 ; +1 because days start at 0
     _lwRegisterPending = false ; LIVINGWORLD PATCH: done here, not again from OnUpdate
     repository.LivingWorldRegisterPerception() ; LIVINGWORLD PATCH: listen for HIGGS grabs and eating again
@@ -398,6 +401,42 @@ EndFunction
 
 ; LIVINGWORLD PATCH: guard careers G2e. A watch window of the player's guard shift is due: have a nearby person
 ; come over (as an NPC approach does) or, with nobody suitable near, let the player notice something.
+; LIVINGWORLD PATCH: companion initiative (MantellaExtension livingworld/initiative). While no conversation runs,
+; poll the server every few seconds (it says how long to wait next); the server picks whether a companion speaks up
+; and MantellaConversation.LivingWorldInitiativeReply starts the talk. Only when the server said the feature is on.
+string _lwInitLoc = ""
+string _lwInitLocPrev = ""
+float _lwInitLocAt = -1.0
+float _lwInitLoadedAt = 0.0
+
+function LivingWorldInitiativeTick()
+    if (!repository.LivingWorldInitiativeOn || conversation.IsRunning())
+        return
+    endIf
+    float now = Utility.GetCurrentRealTime()
+    if (repository.LwInitNextPoll - now > 600.0)
+        repository.LwInitNextPoll = 0.0   ; the game was relaunched: real time started again from zero
+    endIf
+    if (now < repository.LwInitNextPoll)
+        return
+    endIf
+    repository.LwInitNextPoll = now + 6.0   ; the reply sets the real wait
+    if (_lwInitLoadedAt > now)
+        _lwInitLoadedAt = 0.0
+    endIf
+    float locAgo = -1.0
+    if (_lwInitLocAt >= 0.0 && _lwInitLocAt <= now)
+        locAgo = now - _lwInitLocAt
+    endIf
+    if (_lwInitLoc == "" && _lwInitLocAt < 0.0)
+        Location here = PlayerRef.GetCurrentLocation()
+        if (here)
+            _lwInitLoc = here.GetName()
+        endIf
+    endIf
+    conversation.LivingWorldInitiativePoll(_lwInitLoc, _lwInitLocPrev, locAgo, now - _lwInitLoadedAt)
+endFunction
+
 function LivingWorldWatchTick()
     int slot = repository.LivingWorldWatchDue()
     if (slot < 0 || conversation.IsRunning() || PlayerRef.IsInCombat())
@@ -434,6 +473,7 @@ event OnUpdate()
     endIf
     repository.LivingWorldGuardBedRetry() ; LIVINGWORLD PATCH: guard careers, a pending barracks bunk
     LivingWorldWatchTick() ; LIVINGWORLD PATCH: guard careers G2e, someone comes over on the player's shift
+    LivingWorldInitiativeTick() ; LIVINGWORLD PATCH: companion initiative, ask the server whether a companion speaks up
     repository.LivingWorldJailTick() ; LIVINGWORLD PATCH: guard careers G2f, prisoners: lock up, keep in, let out
     ; If no Mantella conversation active
     if !conversation.IsRunning()
@@ -630,6 +670,15 @@ EndEvent
 
 Event OnLocationChange(Location akOldLoc, Location akNewLoc)
     repository.LivingWorldGuardBedRetry() ; LIVINGWORLD PATCH: guard careers, a pending barracks bunk
+    _lwInitLocPrev = "" ; LIVINGWORLD PATCH: companion initiative, arrivals
+    if (akOldLoc)
+        _lwInitLocPrev = akOldLoc.GetName()
+    endIf
+    _lwInitLoc = ""
+    if (akNewLoc)
+        _lwInitLoc = akNewLoc.GetName()
+    endIf
+    _lwInitLocAt = Utility.GetCurrentRealTime()
     ; check if radiant dialogue is playing, and end conversation if the player leaves the area
     If (conversation.IsRunning() && !conversation.IsPlayerInConversation())
         conversation.EndConversation()

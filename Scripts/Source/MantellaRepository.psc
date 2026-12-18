@@ -3830,6 +3830,27 @@ int function LwOutfitSpareSlot()
 endFunction
 
 ; Following the player: a teammate (vanilla follower, surrender) or in Mantella's following faction (Follow action).
+; LIVINGWORLD PATCH: companion initiative (MantellaConversation.LivingWorldInitiativePoll / the listener's tick)
+bool property LivingWorldInitiativeOn = false auto hidden   ; the server said MANTELLA_LW_INITIATIVE is on
+float property LwInitNextPoll = 0.0 auto hidden             ; real time of the next poll
+
+; People within this many metres of the player (Papyrus Extender when present, else Mantella's nearby-actor scan).
+Actor[] function LwInitPeopleNear(float meters)
+    Actor[] near
+    if (!_lwNoPo3 && _lwActorTypeNPC)
+        near = LivingWorldPO3.PeopleNear(PlayerRef, meters * 71.0210, _lwActorTypeNPC)
+    endIf
+    if (!near)
+        near = ListenerScript.ScanNearbyActors()
+    endIf
+    return near
+endFunction
+
+; Moments nobody should speak up in: an intimate scene near the player.
+bool function LwInitQuiet()
+    return _lwScAny
+endFunction
+
 bool function LwOutfitFollows(Actor a)
     return a.IsPlayerTeammate() || (giafac_following && a.IsInFaction(giafac_following) && a.GetFactionRank(giafac_following) >= 0)
 endFunction
