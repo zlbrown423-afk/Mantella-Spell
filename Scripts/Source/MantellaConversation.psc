@@ -260,6 +260,8 @@ event OnHttpReplyReceived(int typedDictionaryHandle)
         LivingWorldDiaryPages(typedDictionaryHandle)
     ElseIf replyType == "mantella_lw_gov_ledger_pages" ; LIVINGWORLD PATCH: Court Ledger pages; LWStewardLedger.esp reads them itself
         None
+    ElseIf replyType == "mantella_lw_initiative_reply" ; LIVINGWORLD PATCH: companion initiative, not part of any conversation
+        LivingWorldInitiativeReply(typedDictionaryHandle)
     ElseIf (replyType != "error")
         ContinueConversation(replyType, typedDictionaryHandle)        
     Else
@@ -292,6 +294,7 @@ function ContinueConversation(string nextAction, int handle)
         if(SKSE_HTTP.hasKey(handle, "mantella_lw_quiet_chatter") && SKSE_HTTP.getBool(handle, "mantella_lw_quiet_chatter", false)) ; LIVINGWORLD PATCH
             repository.LivingWorldMuteChatter() ; no vanilla hellos or idle chatter until the conversation ends
         endif
+        repository.LivingWorldInitiativeOn = SKSE_HTTP.getBool(handle, "mantella_lw_initiative_on", false) ; LIVINGWORLD PATCH: companion initiative (MANTELLA_LW_INITIATIVE)
         if(SKSE_HTTP.hasKey(handle, "mantella_lw_body_on")) ; LIVINGWORLD PATCH: body language (BL1) on or off
             repository.LivingWorldSetBodyLanguage(SKSE_HTTP.getBool(handle, "mantella_lw_body_on", true))
         endif
@@ -394,6 +397,9 @@ function ContinueConversation(string nextAction, int handle)
         RequestContinueConversation(updateInGameEvents=updateInGameEvents)
     elseIf(nextAction == mConsts.KEY_REPLYTYPE_ENDCONVERSATION)
         CleanupConversation()
+    elseIf(nextAction == "mantella_lw_remark_unanswered") ; LIVINGWORLD PATCH: companion initiative, the player let the remark pass
+        ClearRepeatingMessage()
+        EndConversation()
     endIf
 endFunction
 
@@ -1200,6 +1206,214 @@ endFunction
 ; The courier network (MantellaExtension livingworld/courier). The Sealed Letter, the courier and the journal
 ; objectives are LWCourier.esp's (Mantella-Spell Tools/LWCourier); this only tells it the world and the port, so it
 ; can poll the server on its own. Without LWCourier.esp nobody listens and nothing happens.
+; LIVINGWORLD PATCH: companion initiative (MantellaExtension livingworld/initiative). What the game can measure for the
+; server to decide whether a companion speaks up: the place, the weather, the player's state, the game's own counters
+; (looting, theft, kills, quests), the followers near the player with their distance and line of sight, and the
+; people near them (who of the followers can see each one). Kept small: at most 3 followers and 8 people.
+string[] _lwInitStats
+function LivingWorldInitiativePoll(string loc, string prev, float locAgo, float loadedAgo)
+    if (!_lwInitStats || _lwInitStats.Length != 16)
+        _lwInitStats = new string[16]
+        _lwInitStats[0] = "Chests Looted"
+        _lwInitStats[1] = "Items Stolen"
+        _lwInitStats[2] = "Pockets Picked"
+        _lwInitStats[3] = "Locks Picked"
+        _lwInitStats[4] = "People Killed"
+        _lwInitStats[5] = "Animals Killed"
+        _lwInitStats[6] = "Creatures Killed"
+        _lwInitStats[7] = "Undead Killed"
+        _lwInitStats[8] = "Daedra Killed"
+        _lwInitStats[9] = "Quests Completed"
+        _lwInitStats[10] = "Misc Objectives Completed"
+        _lwInitStats[11] = "Dungeons Cleared"
+        _lwInitStats[12] = "Locations Discovered"
+        _lwInitStats[13] = "Murders"
+        _lwInitStats[14] = "Assaults"
+        _lwInitStats[15] = "Trespasses"
+    endIf
+    float toMeters = 1.0 / 71.0210
+    Actor[] near = repository.LwInitPeopleNear(30.0)
+    Actor[] followers = new Actor[3]
+    int nf = 0
+    int i = 0
+    while (i < near.Length && nf < 3)
+        Actor a = near[i]
+        if (a && a != PlayerRef && !a.IsChild() && !a.IsDead() && repository.LwOutfitFollows(a))
+            followers[nf] = a
+            nf += 1
+        endIf
+        i += 1
+    endWhile
+    int handle = SKSE_HTTP.createDictionary()
+    SKSE_HTTP.setString(handle, mConsts.KEY_REQUESTTYPE, "mantella_lw_initiative")
+    string worldId = PlayerRef.GetDisplayName() + repository.worldID
+    if (repository.LivingWorldWorldKey != "")
+        worldId = repository.LivingWorldWorldKey
+    endif
+    SKSE_HTTP.setString(handle, "mantella_lw_init_world_id", worldId)
+    SKSE_HTTP.setFloat(handle, "mantella_lw_init_game_days", GameDaysPassed.GetValue() + 1)
+    SKSE_HTTP.setFloat(handle, "mantella_lw_init_real_time", Utility.GetCurrentRealTime())
+    SKSE_HTTP.setString(handle, "mantella_lw_init_location", loc)
+    SKSE_HTTP.setString(handle, "mantella_lw_init_location_prev", prev)
+    SKSE_HTTP.setFloat(handle, "mantella_lw_init_location_ago", locAgo)
+    SKSE_HTTP.setFloat(handle, "mantella_lw_init_loaded_ago", loadedAgo)
+    bool inside = PlayerRef.IsInInterior()
+    SKSE_HTTP.setBool(handle, "mantella_lw_init_interior", inside)
+    int weather = -1
+    if (!inside)
+        Weather sky = Weather.GetCurrentWeather()
+        if (sky)
+            weather = sky.GetClassification()
+        endIf
+    endIf
+    SKSE_HTTP.setInt(handle, "mantella_lw_init_weather", weather)
+    string[] flags = new string[7]
+    int ns = 0
+    if (PlayerRef.IsInCombat())
+        flags[ns] = "in_combat"
+        ns += 1
+    endIf
+    if (PlayerRef.IsSneaking())
+        flags[ns] = "sneaking"
+        ns += 1
+    endIf
+    if (PlayerRef.IsWeaponDrawn())
+        flags[ns] = "weapon_drawn"
+        ns += 1
+    endIf
+    if (PlayerRef.IsSwimming())
+        flags[ns] = "swimming"
+        ns += 1
+    endIf
+    if (PlayerRef.IsOnMount())
+        flags[ns] = "mounted"
+        ns += 1
+    endIf
+    if (Utility.IsInMenuMode())
+        flags[ns] = "menu"
+        ns += 1
+    endIf
+    if (repository.LwInitQuiet())
+        flags[ns] = "quiet"
+        ns += 1
+    endIf
+    if (ns > 0)
+        SKSE_HTTP.setStringArray(handle, "mantella_lw_init_state", Utility.ResizeStringArray(flags, ns))
+    endIf
+    int[] stats = new int[16]
+    i = 0
+    while (i < 16)
+        stats[i] = Game.QueryStat(_lwInitStats[i])
+        i += 1
+    endWhile
+    SKSE_HTTP.setIntArray(handle, "mantella_lw_init_stats", stats)
+    int[] companionHandles = new int[3]
+    int[] followerForms = new int[3]
+    i = 0
+    while (i < nf)
+        Actor f = followers[i]
+        int hc = SKSE_HTTP.createDictionary()
+        LivingWorldInitiativeIdentity(hc, f)
+        SKSE_HTTP.setFloat(hc, "mantella_lw_init_dist", PlayerRef.GetDistance(f) * toMeters)
+        SKSE_HTTP.setBool(hc, "mantella_lw_init_los", f.HasLOS(PlayerRef))
+        SKSE_HTTP.setBool(hc, "mantella_lw_init_busy", f.IsInCombat() || f.IsInDialogueWithPlayer() || f.IsBleedingOut() || f.IsUnconscious() || !f.Is3DLoaded())
+        companionHandles[i] = hc
+        followerForms[i] = f.GetFormID()
+        i += 1
+    endWhile
+    if (nf > 0)
+        SKSE_HTTP.setNestedDictionariesArray(handle, "mantella_lw_init_companions", Utility.ResizeIntArray(companionHandles, nf))
+    endIf
+    int[] peopleHandles = new int[8]
+    int np = 0
+    int watchers = 0
+    if (nf > 0)
+        i = 0
+        while (i < near.Length && np < 8)
+            Actor p = near[i]
+            if (p && p != PlayerRef && !p.IsChild() && followers.Find(p) < 0)
+                float d = PlayerRef.GetDistance(p) * toMeters
+                if (d <= 20.0)
+                    int hp = SKSE_HTTP.createDictionary()
+                    LivingWorldInitiativeIdentity(hp, p)
+                    SKSE_HTTP.setFloat(hp, "mantella_lw_init_dist", d)
+                    bool dead = p.IsDead()
+                    SKSE_HTTP.setBool(hp, "mantella_lw_init_dead", dead)
+                    if (!dead)
+                        SKSE_HTTP.setBool(hp, "mantella_lw_init_hostile", p.IsHostileToActor(PlayerRef))
+                        if (d <= 15.0)
+                            int[] seenBy = new int[3]
+                            int ns2 = 0
+                            int j = 0
+                            while (j < nf)
+                                if (followers[j].HasLOS(p))
+                                    seenBy[ns2] = followerForms[j]
+                                    ns2 += 1
+                                endIf
+                                j += 1
+                            endWhile
+                            if (ns2 > 0)
+                                SKSE_HTTP.setIntArray(hp, "mantella_lw_init_seen_by", Utility.ResizeIntArray(seenBy, ns2))
+                            endIf
+                            if (p.HasLOS(PlayerRef))
+                                watchers += 1
+                            endIf
+                        endIf
+                    endIf
+                    peopleHandles[np] = hp
+                    np += 1
+                endIf
+            endIf
+            i += 1
+        endWhile
+    endIf
+    if (np > 0)
+        SKSE_HTTP.setNestedDictionariesArray(handle, "mantella_lw_init_people", Utility.ResizeIntArray(peopleHandles, np))
+    endIf
+    SKSE_HTTP.setInt(handle, "mantella_lw_init_watchers", watchers)
+    SKSE_HTTP.sendLocalhostHttpRequest(handle, repository.HttpPort, mConsts.HTTP_ROUTE_MAIN)
+endFunction
+
+function LivingWorldInitiativeIdentity(int h, Actor a)
+    SKSE_HTTP.setInt(h, mConsts.KEY_ACTOR_REFID, a.GetFormID())
+    SKSE_HTTP.setInt(h, mConsts.KEY_ACTOR_BASEID, (a.GetActorBase() as Form).GetFormID())
+    SKSE_HTTP.setString(h, mConsts.KEY_ACTOR_NAME, LivingWorldFog.RealName(a))
+    AddLivingWorldPluginNames(h, a)
+endFunction
+
+; The server's answer to the poll: when it picked a companion, start the one-on-one talk (the server's brief makes
+; them speak first) and, when they are a few metres off, walk them over. A moment that turned wrong meanwhile (a
+; conversation started, a fight, a menu) just lets it go; the server drops it after a while.
+function LivingWorldInitiativeReply(int handle)
+    float wait = SKSE_HTTP.getFloat(handle, "mantella_lw_init_poll_after", 6.0)
+    if (wait < 3.0)
+        wait = 3.0
+    endIf
+    repository.LwInitNextPoll = Utility.GetCurrentRealTime() + wait
+    string notice = SKSE_HTTP.getString(handle, "mantella_lw_init_notice", "")
+    if (notice != "")
+        Debug.Notification(notice)
+    endIf
+    if (!SKSE_HTTP.getBool(handle, "mantella_lw_init_speak", false))
+        return
+    endIf
+    if (IsRunning() || PlayerRef.IsInCombat() || Utility.IsInMenuMode())
+        return
+    endIf
+    Actor who = Game.GetForm(SKSE_HTTP.getInt(handle, "mantella_lw_init_speaker", 0)) as Actor
+    if (!who || who.IsDead() || who.IsInCombat() || !who.Is3DLoaded() || who.IsChild())
+        return
+    endIf
+    Actor[] actors = new Actor[2]
+    actors[0] = PlayerRef
+    actors[1] = who
+    Start()
+    StartConversation(actors)
+    if (SKSE_HTTP.getBool(handle, "mantella_lw_init_approach", false))
+        TriggerApproachMoveAction(who)
+    endIf
+endFunction
+
 function LivingWorldCourierHello(int handle)
     if (!SKSE_HTTP.hasKey(handle, "mantella_lw_courier_on"))
         return
