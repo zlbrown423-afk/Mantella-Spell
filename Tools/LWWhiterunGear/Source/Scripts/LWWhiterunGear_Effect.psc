@@ -6,10 +6,10 @@ hands bare. Vanilla items only (Skyrim.esm); form IDs checked against Skyrim.esm
 
 Int Property CuirassID = 0x02150D AutoReadOnly   ; ArmorGuardCuirassWhiterun    "Whiterun Guard's Armor"
 Int Property HelmetID = 0x021615 AutoReadOnly    ; ArmorGuardHelmetFullWhiterun "Whiterun Guard's Helmet"
-Int Property BootsID = 0x0A6D7F AutoReadOnly     ; boots in GuardWhiterunOutfitNoHelmetNoShield
-Int Property GauntletsID = 0x0A6D7D AutoReadOnly ; gauntlets, only when the hands slot is still empty
+Int Property BootsID = 0x0A6D7F AutoReadOnly     ; ArmorStormcloakBoots, the boots in GuardWhiterunOutfitNoHelmetNoShield
+Int Property GauntletsID = 0x0A6D7D AutoReadOnly ; ArmorStormcloakGauntlets, only when the hands slot is still empty
 Int Property ShieldID = 0x0214E0 AutoReadOnly    ; ArmorGuardShieldWhiteRun     "Whiterun Guard's Shield"
-Int Property MaceID = 0x0139A2 AutoReadOnly      ; Elven Mace
+Int Property MaceID = 0x0139A0 AutoReadOnly      ; ElvenMace "Elven Mace"
 
 Int Property HandsSlot = 0x00000008 AutoReadOnly ; biped slot 33
 

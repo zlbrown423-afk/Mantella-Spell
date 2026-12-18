@@ -19,9 +19,12 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
 # check every hard-coded Skyrim.esm form ID against the game's own Skyrim.esm first
 $esm = 'D:\SteamLibrary\steamapps\common\SkyrimVR\Data\Skyrim.esm'
-$py = (Get-Command python -ErrorAction SilentlyContinue)
+# the PATH "python" on the play PC is the Microsoft Store stub, so prefer a real interpreter
+$py = @('D:\ModdingTools\MantellaForks\venv\Scripts\python.exe', 'D:\ModdingTools\Python311\pkg\tools\python.exe') |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (!$py) { $py = (Get-Command python -ErrorAction SilentlyContinue).Source }
 if ($py -and (Test-Path $esm)) {
-    & python -I (Join-Path $here 'tests\verify_ids.py') $esm
+    & $py -I (Join-Path $here 'tests\verify_ids.py') $esm
     if ($LASTEXITCODE -ne 0) { throw 'Form ID check against Skyrim.esm failed' }
 }
 
