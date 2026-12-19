@@ -1259,14 +1259,14 @@ function LivingWorldInitiativePoll(string loc, string prev, float locAgo, float 
     SKSE_HTTP.setFloat(handle, "mantella_lw_init_loaded_ago", loadedAgo)
     bool inside = PlayerRef.IsInInterior()
     SKSE_HTTP.setBool(handle, "mantella_lw_init_interior", inside)
-    int weather = -1
+    int weatherClass = -1
     if (!inside)
         Weather sky = Weather.GetCurrentWeather()
         if (sky)
-            weather = sky.GetClassification()
+            weatherClass = sky.GetClassification()
         endIf
     endIf
-    SKSE_HTTP.setInt(handle, "mantella_lw_init_weather", weather)
+    SKSE_HTTP.setInt(handle, "mantella_lw_init_weather", weatherClass)
     string[] flags = new string[7]
     int ns = 0
     if (PlayerRef.IsInCombat())
