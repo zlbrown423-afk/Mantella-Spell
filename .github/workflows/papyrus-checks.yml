@@ -1,0 +1,17 @@
+name: Papyrus checks
+
+# Static checks for Papyrus compile pitfalls (no game or compiler needed). The real compile runs on the play PC:
+# Tools/PapyrusCompile/compile_changed.ps1.
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python Scripts/tests/run_checks.py
