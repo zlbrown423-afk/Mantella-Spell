@@ -96,8 +96,13 @@ if ($Lint) {
 
 # ---- index of every .psc in the search roots -------------------------------------------------------------
 if (-not $SearchRoots) {
+    # Earlier roots win when a script is in several. Vortex staging ships no source for SkyUI or po3, so the
+    # SDK / source downloads under MantellaForks are searched too; SE's Data has UIMenuBase (UIExtensions' base).
     $SearchRoots = @('D:\Vortex Mods\skyrimvr', "$gameDataVR\Scripts\Source", "$gameDataVR\Source\Scripts",
-                     'D:\ModdingTools\MantellaTyping\stubs', (Join-Path $repo 'Tools\MantellaTyping\stubs'), 'D:\ModdingTools\VanillaScripts')
+                     'D:\ModdingTools\MantellaForks\dl-skyui', 'D:\ModdingTools\MantellaForks\dl-witness\po3',
+                     'C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Edition\Data\Scripts\Source',
+                     'D:\ModdingTools\MantellaTyping\stubs', (Join-Path $repo 'Tools\MantellaTyping\stubs'),
+                     'D:\ModdingTools\VanillaScripts', 'D:\ModdingTools\MantellaForks\build27\mcm-stubs')
 }
 $SearchRoots = @($SearchRoots | Where-Object { Test-Path $_ })
 $work = Join-Path $env:TEMP 'PapyrusCompileCheck'
@@ -135,30 +140,47 @@ $repoDirs = @(Get-ChildItem -Path $repo -Recurse -Filter *.psc | Where-Object { 
     ForEach-Object { $_.DirectoryName } | Sort-Object -Unique)
 $known = @{}
 foreach ($d in @($repoDirs + $skse + $Vanilla)) {
-    if ($d) { Get-ChildItem -Path $d -Filter *.psc | ForEach-Object { $known[$_.BaseName.ToLowerInvariant()] = $d } }
+    if ($d) { Get-ChildItem -Path $d -Filter *.psc | ForEach-Object { $k = $_.BaseName.ToLowerInvariant(); if (-not $known.ContainsKey($k)) { $known[$k] = $d } } }
+}
+# Known sources whose own needs must be followed too: repository scripts (LivingWorldPlanck needs PLANCK,
+# MantellaMCM needs SKI_ConfigBase) and SKSE-folder scripts that are not vanilla (UITextEntryMenu needs UIMenuBase).
+function Follow-Known([string]$k) {
+    $d = $known[$k]
+    if ($repoDirs -contains $d) { return $true }
+    return ($d -eq $skse -and -not (Test-Path (Join-Path $Vanilla "$k.psc")))
 }
 
 # Extra folders a file needs: any word in it (or in a source it pulls in) that names a script found only in the search roots.
+$wordCache = @{}   # file -> distinct words, shared by every target
 function Extra-Dirs([string]$path) {
     $extra = New-Object System.Collections.Generic.List[string]
     $seen = @{}
     $queue = New-Object System.Collections.Generic.Queue[string]
     $queue.Enqueue($path)
     $depth = 0
-    while ($queue.Count -gt 0 -and $depth -lt 200) {
+    while ($queue.Count -gt 0 -and $depth -lt 600) {
         $depth++
         $f = $queue.Dequeue()
-        $text = [IO.File]::ReadAllText($f)
-        foreach ($m in [regex]::Matches($text, '\b[A-Za-z_]\w*\b')) {
-            $k = $m.Value.ToLowerInvariant()
+        if (-not $wordCache.ContainsKey($f)) {
+            $wordCache[$f] = @([regex]::Matches([IO.File]::ReadAllText($f), '\b[A-Za-z_]\w*\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+        }
+        foreach ($word in $wordCache[$f]) {
+            $k = $word.ToLowerInvariant()
             if ($seen.ContainsKey($k)) { continue }
             $seen[$k] = $true
-            if ($known.ContainsKey($k) -or -not $index.ContainsKey($k)) { continue }
+            if ($known.ContainsKey($k)) {
+                if (Follow-Known $k) {
+                    $kp = Join-Path $known[$k] "$word.psc"
+                    if (Test-Path $kp) { $queue.Enqueue($kp) }
+                }
+                continue
+            }
+            if (-not $index.ContainsKey($k)) { continue }
             $dirs = @($index[$k])
-            if ($dirs.Count -gt 1) { Write-Verbose "$($m.Value).psc found in $($dirs.Count) folders, using $($dirs[0])" }
+            if ($dirs.Count -gt 1) { Write-Verbose "$word.psc found in $($dirs.Count) folders, using $($dirs[0])" }
             $dir = $dirs[0]
             if (-not $extra.Contains($dir)) { $extra.Add($dir) }
-            $queue.Enqueue((Join-Path $dir "$($m.Value).psc"))
+            $queue.Enqueue((Join-Path $dir "$word.psc"))
         }
     }
     return ,$extra
