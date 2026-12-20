@@ -6,3 +6,6 @@ EndFunction
 string Function GetMenuResultString(string menuName) global
     return ""
 EndFunction
+UIMenuBase Function GetMenu(string menuName, bool reset = false) global
+    return None
+EndFunction

@@ -96,13 +96,15 @@ if ($Lint) {
 
 # ---- index of every .psc in the search roots -------------------------------------------------------------
 if (-not $SearchRoots) {
-    # Earlier roots win when a script is in several. Vortex staging ships no source for SkyUI or po3, so the
-    # SDK / source downloads under MantellaForks are searched too; SE's Data has UIMenuBase (UIExtensions' base).
+    # Earlier roots win when a script is in several. Vortex staging ships no source for SkyUI, UIExtensions or
+    # po3. SE's Data has the real UIMenuBase. The repository's stubs come before the older copy in
+    # D:\ModdingTools\MantellaTyping\stubs; build27\mcm-stubs has a SKI_ConfigBase with input options (AddInputOption),
+    # which the dl-skyui download (skyui-master) lacks, so it comes before dl-skyui.
     $SearchRoots = @('D:\Vortex Mods\skyrimvr', "$gameDataVR\Scripts\Source", "$gameDataVR\Source\Scripts",
-                     'D:\ModdingTools\MantellaForks\dl-skyui', 'D:\ModdingTools\MantellaForks\dl-witness\po3',
                      'C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Edition\Data\Scripts\Source',
-                     'D:\ModdingTools\MantellaTyping\stubs', (Join-Path $repo 'Tools\MantellaTyping\stubs'),
-                     'D:\ModdingTools\VanillaScripts', 'D:\ModdingTools\MantellaForks\build27\mcm-stubs')
+                     'D:\ModdingTools\MantellaForks\dl-witness\po3', (Join-Path $repo 'Tools\MantellaTyping\stubs'),
+                     'D:\ModdingTools\MantellaForks\build27\mcm-stubs', 'D:\ModdingTools\MantellaForks\dl-skyui',
+                     'D:\ModdingTools\MantellaTyping\stubs', 'D:\ModdingTools\VanillaScripts')
 }
 $SearchRoots = @($SearchRoots | Where-Object { Test-Path $_ })
 $work = Join-Path $env:TEMP 'PapyrusCompileCheck'
