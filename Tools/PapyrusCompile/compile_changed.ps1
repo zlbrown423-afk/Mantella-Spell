@@ -153,6 +153,12 @@ function Follow-Known([string]$k) {
 }
 
 # Extra folders a file needs: any word in it (or in a source it pulls in) that names a script found only in the search roots.
+function Root-Rank([string]$dir) {
+    for ($i = 0; $i -lt $SearchRoots.Count; $i++) {
+        if ($dir.StartsWith($SearchRoots[$i], [StringComparison]::OrdinalIgnoreCase)) { return $i }
+    }
+    return $SearchRoots.Count
+}
 $wordCache = @{}   # file -> distinct words, shared by every target
 function Extra-Dirs([string]$path) {
     $extra = New-Object System.Collections.Generic.List[string]
@@ -185,7 +191,7 @@ function Extra-Dirs([string]$path) {
             $queue.Enqueue((Join-Path $dir "$word.psc"))
         }
     }
-    return ,$extra
+    return $extra.ToArray()
 }
 
 # ---- compile ----------------------------------------------------------------------------------------------
@@ -205,7 +211,11 @@ try {
         $rel = $file
         if ($file.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase)) { $rel = $file.Substring($repo.Length + 1) }
         $own = Split-Path $file -Parent
-        $extra = Extra-Dirs $file
+        # A whole folder goes on the import path, and the compiler takes the first folder holding a name, so the
+        # plugin folders must keep the search roots' ranking (SE's full UIMenuBase before build27's bare stub).
+        $found = @(Extra-Dirs $file)
+        $extra = @(for ($i = 0; $i -lt $found.Count; $i++) { [pscustomobject]@{ Dir = $found[$i]; Rank = (Root-Rank $found[$i]); Pos = $i } }) |
+            Sort-Object Rank, Pos | ForEach-Object { $_.Dir }
         # Repository first (it wins over older deployed copies), SKSE before vanilla, plugin sources last so a
         # mod folder that ships its own copy of a vanilla script cannot shadow the real one.
         $imports = @($own) + @($repoDirs | Where-Object { $_ -ne $own }) + @($skse) + @($Vanilla) + @($extra) | Where-Object { $_ } | Select-Object -Unique
